@@ -1,26 +1,19 @@
 """Build portable desktop packages from macOS with Node, npm ci and Python 3.12+."""
 import argparse
+import json
 import hashlib
 from pathlib import Path
 import shutil
 import struct
 import subprocess
-import tarfile
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
-ROOT = SOURCE.parents[1]
-OUT = ROOT / 'Build/forge-converter'
-MK_PROJECT = ROOT.parent / 'MARIO KART 64'
-MK = MK_PROJECT / 'Source/platform/desktop/extractor'
-DS = ROOT.parent / 'SM64DS/tools/sm64ds_packer'
-PYTHON = '3.13.18+20261110'
-TARGETS = {
-    'mac-arm64': ('darwin', 'arm64', 'aarch64-apple-darwin', '7a2384641584ab9984221fcb0fc9265df465922af71be71410529e2a9c3f0540'),
-    'mac-intel': ('darwin', 'x64', 'x86_64-apple-darwin', 'd27d59a722db9f69926eb6d9564071247221f45a04da920ea7f3001c97e32f9b'),
-    'windows-x64': ('win32', 'x64', 'x86_64-pc-windows-msvc', '2e0fed09d48989f64c9305da9ff2d37a41c0d13ab2aa6283405b2b620dfbf805'),
-    'linux-x64': ('linux', 'x64', 'x86_64-unknown-linux-gnu', 'f2d2199eb25880e07863b391cf7124e7ffa1338b0d65600dfcec117c4223a7fb'),
-}
+OUT = SOURCE / 'Build'
+CACHE = OUT / 'cache'
+BASE = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v1.2.0/'
+NOD = 'https://github.com/encounter/nod/releases/download/v1.4.4/'
+TARGETS = json.loads((SOURCE / 'dependencies.json').read_text())
 NAME = 'Forge 3DS Converter'
 
 
@@ -46,73 +39,43 @@ def icon(folder, platform):
     return []
 
 
-def prepare_cartridges(backend, target):
-    for name in ('cartridge.py', 'worms_pack.py'):
-        shutil.copy2(SOURCE / name, backend)
-    for folder, project in [('mk64', MK), ('sm64ds', DS)]:
-        module = backend / folder
-        module.mkdir()
-        for name in ('core.py', 'CREDITS.txt'):
-            shutil.copy2(project / name, module)
-    shutil.copy2(DS / 'recipes.json.zlib', backend / 'sm64ds')
-    shutil.copytree(MK / 'licenses', backend / 'mk64/licenses')
-    runtime = backend / 'mk64/runtime'
-    shutil.copytree(MK / 'runtime/metadata', runtime / 'metadata')
-    bindir = runtime / 'bin'
-    bindir.mkdir()
-    engine = bindir / ('mk64-extract.exe' if target == 'windows-x64' else 'mk64-extract')
-    if target == 'mac-arm64':
-        shutil.copy2(MK / 'runtime/bin/mk64-extract', engine)
-    elif target == 'mac-intel':
-        builddir = OUT / 'intel-engine'
-        if not (builddir / 'CMakeCache.txt').exists():
-            run('cmake', '-S', MK / 'native', '-B', builddir, '-DCMAKE_BUILD_TYPE=Release',
-                '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0', '-DCMAKE_OSX_ARCHITECTURES=x86_64',
-                '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
-        run('cmake', '--build', builddir, '--target', 'mk64-extract', '--parallel', '4')
-        shutil.copy2(builddir / 'mk64-extract', engine)
-    elif target == 'windows-x64':
-        builddir = OUT / 'windows-engine'
-        if not (builddir / 'CMakeCache.txt').exists():
-            run('cmake', '-S', SOURCE / 'windows-engine', '-B', builddir,
-                f'-DMK64_EXTRACTOR={MK}', '-DCMAKE_SYSTEM_NAME=Windows',
-                '-DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang',
-                '-DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++',
-                '-DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres',
-                '-DCMAKE_DISABLE_FIND_PACKAGE_spdlog=ON', '-DCMAKE_BUILD_TYPE=Release',
-                '-DCMAKE_POLICY_VERSION_MINIMUM=3.5')
-        run('cmake', '--build', builddir, '--target', 'mk64-extract', '--parallel', '4')
-        shutil.copy2(builddir / 'engine/mk64-extract.exe', engine)
-    else:
-        release = MK_PROJECT / 'Releases/v2.1-E2/assets/MK64-Extractor-Linux-x64.tar.gz'
-        with tarfile.open(release) as archive:
-            engine.write_bytes(archive.extractfile('MK64-Extractor-Linux-x64/app/runtime/bin/mk64-extract').read())
-    engine.chmod(0o755)
+def dependency(filename, checksum):
+    path = CACHE / filename
+    if not path.exists():
+        with tempfile.NamedTemporaryFile(dir=CACHE, delete_on_close=False) as download:
+            download.close()
+            url = (NOD if filename.startswith('nodtool') else BASE) + filename
+            run('curl', '-fLsS', '--retry', '3', url, '-o', download.name)
+            with open(download.name, 'rb') as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != checksum:
+                    raise ValueError(f'Invalid download: {filename}')
+            shutil.copyfile(download.name, path)
+    with path.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != checksum:
+            raise ValueError(f'Invalid cached file: {filename}')
+    return path
 
 
 def build(target):
-    platform, arch, triple, sha = TARGETS[target]
-    cache = ROOT / 'Build/convertidor/cache'
-    OUT.mkdir(parents=True, exist_ok=True)
-    cache.mkdir(parents=True, exist_ok=True)
-    archive = cache / f'cpython-{PYTHON}-{triple}-install_only_stripped.tar.gz'
-    if not archive.exists():
-        url = f'https://github.com/astral-sh/python-build-standalone/releases/download/20261110/{archive.name}'
-        run('curl', '-fsSL', '--retry', '3', url, '-o', archive)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != sha:
-        raise ValueError(f'Invalid checksum: {archive}')
+    CACHE.mkdir(parents=True, exist_ok=True)
+    platform = {'mac': 'darwin', 'windows': 'win32', 'linux': 'linux'}[target.split('-')[0]]
+    arch = 'arm64' if target == 'mac-arm64' else 'x64'
+    archive, helper = [dependency(name, sha) for name, sha in TARGETS[target].items()]
     with tempfile.TemporaryDirectory(dir=OUT) as temp:
         work = Path(temp)
-        backend = work / 'backend'
-        backend.mkdir()
-        with tarfile.open(archive) as stream:
-            # terminfo uses case-distinct aliases that collide on common Mac volumes.
-            members = (entry for entry in stream if '/share/terminfo/' not in entry.name)
-            stream.extractall(backend, members=members, filter='data')
-        shutil.copy2(ROOT / 'Tools/3ds/twilight_pack.py', backend)
-        prepare_cartridges(backend, target)
+        base = work / 'base'
+        base.mkdir()
+        run('tar', '-xf', archive, '-C', base)
+        backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
+        for name in ('twilight_pack.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
+            shutil.copy2(SOURCE / name, backend)
+        decoder = backend / ('nodtool.exe' if platform == 'win32' else 'nodtool')
+        shutil.copy2(helper, decoder)
+        decoder.chmod(0o755)
+        shutil.copytree(SOURCE / 'third_party/nodtool', backend / 'nodtool-licenses')
         ui = work / 'app'
-        shutil.copytree(SOURCE / 'ui', ui / 'ui')
+        run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
+        shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True)
         for entry in ('package.json', 'main.cjs', 'preload.cjs', 'ports.json'):
             shutil.copy2(SOURCE / entry, ui)
         run(SOURCE / 'node_modules/.bin/electron-packager', ui, NAME, '--electron-version=44.9.3',

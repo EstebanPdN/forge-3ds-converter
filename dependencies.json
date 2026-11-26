@@ -1,0 +1,18 @@
+{
+  "mac-arm64": {
+    "Forge-3DS-Converter-mac-arm64.zip": "50d9e087e9e3d92df8b5b7a5cec2f160b22d43cd486ec3c4eb6eba31c073dc26",
+    "nodtool-macos-arm64": "141bc6dfeef6e88197fd75fcb85ee3c5ca64a8b9dcda895af44fbbda29726b78"
+  },
+  "mac-intel": {
+    "Forge-3DS-Converter-mac-intel.zip": "b3d2d2f0b0e0ed0c5036eaad14ff541c92076734ef4b24675d122f9770ee565d",
+    "nodtool-macos-x86_64": "d1869db4fd4d8c1aa6506bb3a2e2226413ec18889f7967bed7c94d4e4a637285"
+  },
+  "linux-x64": {
+    "Forge-3DS-Converter-linux-x64.tar.gz": "1c0a659161eb4e1c03481b7e2d17dcb35264cb581b2aa219aeb5927a668df232",
+    "nodtool-linux-x86_64": "cf20828d1a437ca14ed7acfd5545e1a0e62c082f5a77240a399aa4f172119fc4"
+  },
+  "windows-x64": {
+    "Forge-3DS-Converter-windows-x64.zip": "8a4f1b5ad48d34053aa12d6f176cbd3cbf2541cfac56daa848de61ec117634fa",
+    "nodtool-windows-x86_64.exe": "fb3203a68a59fa19ba9de0aa2f8c339396b6e4c5f9274d0858d302074cdedf8b"
+  }
+}

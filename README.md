@@ -1,37 +1,44 @@
 # Forge 3DS Converter
 
-Open the app, choose a port, and drop the compatible game image onto its screen. You can also use the file picker. Each converter verifies the output and saves it beside the input file. Move an existing output before starting a new conversion in the same folder.
+[![Latest release](https://img.shields.io/github/v/release/EstebanPdN/forge-3ds-converter)](https://github.com/EstebanPdN/forge-3ds-converter/releases/latest)
 
-| Port | Input | Output | SD card folder |
+I use Forge 3DS Converter to prepare game data for my Nintendo 3DS ports. Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. Conversion runs offline.
+
+**[Download for macOS, Windows or Linux](https://github.com/EstebanPdN/forge-3ds-converter/releases/latest)** · [Version history](CHANGELOG.md)
+
+## Supported games
+
+| Port | Accepted input | Output | SD card folder |
 | --- | --- | --- | --- |
-| DuskLight | GameCube Twilight Princess ISO, USA or PAL revision 0 (GZ2E01 or GZ2P01) | zelda.twilight | /3ds/DuskLight/ |
-| Worms 3D | Uncompressed European GameCube ISO (GWMP8P, revision 0) | assets.worms | /3ds/worms3ds/ |
-| Mario Kart 64 | Unmodified USA Nintendo 64 ROM, .z64, .n64 or .v64 | mk64.o2r | /3ds/MK64/ alongside the port's required mk64.z64 |
-| Super Mario 64 DS | European Nintendo DS ROM, .nds, ASMP revision 0 | mario.sm64ds | /3ds/sm64ds/ |
+| DuskLight | Twilight Princess for GameCube, USA or PAL revision 0 (`GZ2E01` or `GZ2P01`), ISO or RVZ | `zelda.twilight` | `/3ds/DuskLight/` |
+| Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
+| Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
+| Super Mario 64 DS | European NDS ROM, ASMP revision 0 | `mario.sm64ds` | `/3ds/sm64ds/` for builds that use this file |
 
-The converter prepares companion data for an installed 3DS port. Each desktop package runs offline and includes Python and the game-specific conversion engines. Extract the full package before running it. Open Forge 3DS Converter.app on Mac or the Forge 3DS Converter executable on Windows or Linux.
+Check your port's installation guide for the files its particular build needs.
 
-## Build on macOS
+## Using the converter
 
-Run the following commands in this directory using Node 22.12+, Python 3.12+ and Xcode Command Line Tools. CMake is needed for the Intel Mac and Windows extractors. For Windows, put the LLVM-MinGW x86_64 cross tools on PATH (tested with 20261117 UCRT).
+1. Download and extract the whole archive for your computer. Mac builds are separate for Apple silicon and Intel. Windows and Linux builds are for x64.
+2. Open Forge 3DS Converter, select your game and drop the input file onto the window. The file picker works too.
+3. When you see **Game data verified**, click **Show in folder** and copy the output to your SD card. If an output with that name already exists, move it first.
+
+For GameCube discs, the app recognizes RVZ by its contents, even when the filename ends in `.iso`. Allow about 1.4 GiB of temporary space for the expanded disc plus space for the output. The temporary ISO is removed after conversion.
+
+## Building on macOS
+
+Install Node.js 22.12 or later, Python 3.12 or later and Xcode Command Line Tools. From the repository root, run:
 
 ```sh
 npm ci
-npm run build
+python3 -m unittest discover
+npm run build -- mac-arm64
 ```
 
-Packages are written to `Build/forge-converter/`. To build one, pass `mac-arm64`, `mac-intel`, `linux-x64` or `windows-x64` after `npm run build --`.
+Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2.0 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`.
 
-Builds use this repository's Twilight packer, the sibling SM64DS project's packer core and recipes, and the sibling MARIO KART 64 project's desktop extractor. Linux uses the native engine from the local v2.1-E2 release package. The Intel Mac and Windows engines are built from the extractor’s CMake project. The Windows build normalizes YAML dependency keys before extraction. Converter credits and licenses are included beside the packaged backends.
+RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/tag/v1.4.4). Its license notices are in `third_party/nodtool/` and in each desktop package. Credits for the cartridge engines are included with the bundled backends.
 
-The launcher uses Forge Store branding, catalog icons and game artwork. The DuskLight screen uses the supplied Link and wolf illustration.
+## Development
 
-## Artwork
-
-The game logos and illustrations of the port screens (`ui/art/dusklight-art.jpg`,
-`ui/art/mk64*` and `ui/art/sm64ds*`) belong to their owners and are not in the
-repository. A local build expects them in `ui/art/`. The Forge branding, the
-Nunito font (SIL Open Font License, license text beside it in
-`ui/art/nunito-OFL.txt`) and the forest background are included.
-
-Worms 3D uses the European disc filesystem and verifies the complete output against the data package used by beta-01. Its UI artwork comes from the Worms entry in the Forge Store catalog.
+This project was developed with the help of [OpenAI Codex](https://openai.com/codex/). Learn more about the development process [here](AI_DEVELOPMENT.md).

@@ -1,12 +1,12 @@
 {
   "dusklight": {
-    "name": "DuskLight", "system": "GameCube", "input": "ISO", "extensions": ["iso"],
+    "name": "DuskLight", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
     "support": "Twilight Princess · USA or PAL, revision 0",
     "output": "zelda.twilight", "sd": "/3ds/DuskLight/",
     "logo": "logo.png", "art": "art/dusklight-art.jpg"
   },
   "worms": {
-    "name": "Worms 3D", "system": "GameCube", "input": "ISO", "extensions": ["iso"],
+    "name": "Worms 3D", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
     "support": "Worms 3D · European PAL disc (GWMP8P)",
     "output": "assets.worms", "sd": "/3ds/worms3ds/",
     "logo": "art/worms-logo.webp", "art": "art/worms-art.webp"

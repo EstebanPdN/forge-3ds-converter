@@ -284,7 +284,10 @@ def run():
         emit('complete', 'complete', before[2], before[2], 'Container verified',
              output=str(output), bytes=before[2], sha256=sha)
         return
-    source, output = args.input.absolute(), args.output.absolute()
+    pack_iso(args.input.absolute(), args.output.absolute())
+
+
+def pack_iso(source, output):
     require(not os.path.lexists(output), 'Output already exists; refusing overwrite')
     require(source.resolve() != output.resolve(), 'Input and output must differ')
     staging = None

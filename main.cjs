@@ -36,9 +36,7 @@ function convert(id, source) {
   running = true
   const output = path.join(path.dirname(source), port.output)
   send({phase:'Checking the input file', percent:0, name:path.basename(source)})
-  const args = id === 'dusklight'
-    ? [path.join(backend, 'twilight_pack.py'), '--input', source, '--output', output]
-    : [path.join(backend, 'cartridge.py'), id, source, output]
+  const args = [path.join(backend, 'cartridge.py'), id, source, output]
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
     {windowsHide:true, stdio:['ignore','pipe','pipe']})
   let failure = '', complete, packed = false, lastPercent = -1, lastLabel
