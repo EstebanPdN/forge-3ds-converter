@@ -11,7 +11,7 @@ import tempfile
 SOURCE = Path(__file__).resolve().parent
 OUT = SOURCE / 'Build'
 CACHE = OUT / 'cache'
-BASE = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v1.2.0/'
+BASE = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v1.2/'
 NOD = 'https://github.com/encounter/nod/releases/download/v1.4.4/'
 TARGETS = json.loads((SOURCE / 'dependencies.json').read_text())
 NAME = 'Forge 3DS Converter'

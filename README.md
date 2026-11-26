@@ -1,10 +1,24 @@
-# Forge 3DS Converter
+<h1 align="center">Forge 3DS Converter</h1>
 
-[![Latest release](https://img.shields.io/github/v/release/EstebanPdN/forge-3ds-converter)](https://github.com/EstebanPdN/forge-3ds-converter/releases/latest)
+<p align="center">Prepare your own game data for my Nintendo 3DS ports on Windows, macOS and Linux.</p>
 
-I use Forge 3DS Converter to prepare game data for my Nintendo 3DS ports. Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. Conversion runs offline.
+<p align="center">
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest">Download</a> ·
+  <a href="#supported-games">Supported games</a> ·
+  <a href="#using-the-converter">Installation</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/issues">Bug reports</a>
+</p>
 
-**[Download for macOS, Windows or Linux](https://github.com/EstebanPdN/forge-3ds-converter/releases/latest)** · [Version history](CHANGELOG.md)
+<p align="center">
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest"><img src="https://img.shields.io/github/v/release/EstebanPdN/forge-3ds-converter" alt="Latest release"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing DuskLight, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
+</p>
+
+Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. Conversion runs offline.
 
 ## Supported games
 
@@ -35,7 +49,7 @@ python3 -m unittest discover
 npm run build -- mac-arm64
 ```
 
-Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2.0 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`.
+Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`.
 
 RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/tag/v1.4.4). Its license notices are in `third_party/nodtool/` and in each desktop package. Credits for the cartridge engines are included with the bundled backends.
 
