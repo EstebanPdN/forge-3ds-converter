@@ -15,7 +15,8 @@ function send(update) {
 
 function readableError(detail, port) {
   if (/already exists|File exists|WinError (80|183)|appeared during/i.test(detail))
-    return port.output + ' already exists next to the input. Move it before trying again.'
+    return (detail.match(/already exists: (zelda\.lod)/)?.[1] || port.output) +
+      ' already exists next to the input. Move it before trying again.'
   if (/Requires GameCube/i.test(detail)) return 'Use a USA or PAL GameCube ISO, revision 0.'
   if (/space left|disk full|WinError 112/i.test(detail)) return 'The drive is out of free space.'
   if (/Permission|Access is denied|read-only/i.test(detail)) return 'Check the folder’s read and write permissions.'
@@ -37,12 +38,15 @@ function convert(id, source) {
   const output = path.join(path.dirname(source), port.output)
   send({phase:'Checking the input file', percent:0, name:path.basename(source)})
   const args = [path.join(backend, 'cartridge.py'), id, source, output]
+  // The DuskLight level-of-detail builder runs on this Electron binary as Node.
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
-    {windowsHide:true, stdio:['ignore','pipe','pipe']})
+    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_NODE:process.execPath}})
   let failure = '', complete, packed = false, lastPercent = -1, lastLabel
+  // DuskLight leaves the last fifth to zelda.lod.
   const phases = {
-    inspect:[0,0,'Checking the disc index'], pack:[20,35,'Packing game data'],
-    verify:[55,20,'Verifying the archive'], readback:[75,15,'Comparing the original files']
+    inspect:[0,0,'Checking the disc index'], pack:[16,28,'Packing game data'],
+    verify:[44,16,'Verifying the archive'], readback:[60,12,'Comparing the original files'],
+    lod:[80,18,'Building model detail levels (zelda.lod)'], 'lod-check':[98,1,'Checking zelda.lod']
   }
   child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
   child.once('error', error => { failure = error.message })
@@ -54,7 +58,7 @@ function convert(id, source) {
     if (event.phase === 'pack') packed = true
     if (event.phase === 'cartridge') { send({phase:event.message, percent:event.completed}); return }
     const phase = event.phase === 'source-hash'
-      ? (packed ? [90,9,'Checking the final ISO checksum'] : [0,20,'Reading the ISO'])
+      ? (packed ? [72,8,'Checking the final ISO checksum'] : [0,16,'Reading the ISO'])
       : phases[event.phase]
     if (!phase) return
     const [base, width, label] = phase
@@ -68,7 +72,7 @@ function convert(id, source) {
     running = false
     if (code === 0 && complete?.output === output) {
       resultPath = output
-      send({done:true, bytes:complete.bytes})
+      send({done:true, bytes:complete.bytes, lod:complete.lod, lodError:complete.lod_error})
     } else send({error:readableError(failure || 'The conversion process stopped unexpectedly.', port)})
   })
 }
@@ -83,6 +87,7 @@ app.whenReady().then(() => {
     if (running) { event.preventDefault(); send({closing:true}) }
   })
   ipcMain.handle('ports', () => ports)
+  ipcMain.handle('version', () => app.getVersion())
   ipcMain.handle('choose', async (_, id) => {
     if (running || !Object.hasOwn(ports, id)) return
     const port = ports[id]
