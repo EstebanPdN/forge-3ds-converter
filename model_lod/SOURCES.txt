@@ -1,7 +1,6 @@
 Vendored from the DuskLight 3DS repository (https://github.com/EstebanPdN/dusklight-3ds),
-branch alpha-21-performance-and-tools at commit 0a553998cf1e72f96ff908d511b33b6aab4d5836
-plus that working tree's uncommitted changes of 2026-12-03 (the state that made the reference
-zelda.lod 9724deadebeaeda05216403962cf4dffff2e0e15b373bebbe13030d6091bb095).
+main at commit d45bd5ffe327ee74701361cfa359725fa9edc577 (Public Beta 02), which made the
+reference zelda.lod 9724deadebeaeda05216403962cf4dffff2e0e15b373bebbe13030d6091bb095.
 Paths are kept relative to the DuskLight repository root; every file is byte-identical.
 DuskLight is CC0 (LICENSE.md); Aurora is MIT (Source/extern/aurora/LICENSE).
 
