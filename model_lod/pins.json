@@ -1,0 +1,5 @@
+{
+  "apple_arm64_sincos.bin": "1c89be4b8b371ed014f9e717dd8a0e12a6c9930a2f4d485756597bd047fde022",
+  "model_lod_build.wasm": "64b75e63020eb722cc9f604cd86ef3dc9391281d20cfa4f4aac80da0d5f3bc4c",
+  "model_lod_check.wasm": "a4de8f9e386f960bf65cc6addc1bdd70a4ac566f286b98a26bc258a72e1c1233"
+}
