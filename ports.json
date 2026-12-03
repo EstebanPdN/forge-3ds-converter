@@ -2,7 +2,7 @@
   "dusklight": {
     "name": "DuskLight", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
     "support": "Twilight Princess · USA or PAL, revision 0",
-    "output": "zelda.twilight", "sd": "/3ds/DuskLight/",
+    "output": "zelda.twilight", "companion": "zelda.lod", "sd": "/3ds/DuskLight/",
     "logo": "logo.png", "art": "art/dusklight-art.jpg"
   },
   "worms": {

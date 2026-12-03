@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
@@ -15,6 +16,8 @@ BASE = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v1.2
 NOD = 'https://github.com/encounter/nod/releases/download/v1.4.4/'
 TARGETS = json.loads((SOURCE / 'dependencies.json').read_text())
 NAME = 'Forge 3DS Converter'
+sys.path.insert(0, str(SOURCE / 'model_lod'))
+import build_wasm  # noqa: E402
 
 
 def run(*args):
@@ -56,7 +59,7 @@ def dependency(filename, checksum):
     return path
 
 
-def build(target):
+def build(target, lod_tools):
     CACHE.mkdir(parents=True, exist_ok=True)
     platform = {'mac': 'darwin', 'windows': 'win32', 'linux': 'linux'}[target.split('-')[0]]
     arch = 'arm64' if target == 'mac-arm64' else 'x64'
@@ -67,8 +70,16 @@ def build(target):
         base.mkdir()
         run('tar', '-xf', archive, '-C', base)
         backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
-        for name in ('twilight_pack.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
+        for name in ('twilight_pack.py', 'twilight_lod.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
             shutil.copy2(SOURCE / name, backend)
+        # DuskLight zelda.lod: one WebAssembly build for every target, run by Electron as Node.
+        for path in (SOURCE / 'model_lod/lod_runner.cjs', *lod_tools):
+            shutil.copy2(path, backend)
+        licenses = backend / 'model-lod-licenses'
+        licenses.mkdir()
+        shutil.copy2(SOURCE / 'model_lod/dusklight/LICENSE.md', licenses / 'DuskLight-LICENSE.md')
+        shutil.copy2(SOURCE / 'model_lod/dusklight/Source/extern/aurora/LICENSE', licenses / 'aurora-LICENSE')
+        shutil.copy2(SOURCE / 'model_lod/SOURCES.txt', licenses)
         decoder = backend / ('nodtool.exe' if platform == 'win32' else 'nodtool')
         shutil.copy2(helper, decoder)
         decoder.chmod(0o755)
@@ -107,7 +118,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', nargs='*', help=' '.join(TARGETS))
     args = parser.parse_args()
-    for target in args.target or TARGETS:
+    for target in args.target:
         if target not in TARGETS:
             parser.error(f'Unknown target: {target}')
-        build(target)
+    lod_tools = build_wasm.build(OUT / 'model-lod')
+    for target in args.target or TARGETS:
+        build(target, lod_tools)
+    archives = [OUT / ('Forge-3DS-Converter-' + t + ('.tar.gz' if t.startswith('linux') else '.zip')) for t in TARGETS]
+    if all(path.exists() for path in archives):
+        lines = []
+        for path in sorted(archives):
+            with path.open('rb') as stream:
+                lines.append(f'{hashlib.file_digest(stream, "sha256").hexdigest()}  {path.name}\n')
+        (OUT / 'Converter-SHA256SUMS.txt').write_text(''.join(lines))

@@ -26,11 +26,12 @@ function openPort(id) {
   el('choose').textContent = 'Choose ' + port.input
   el('choose').hidden = false
   el('status').textContent = 'Saved beside your input file'
-  el('value').textContent = port.output
+  el('value').textContent = port.output + (port.companion ? ' + ' + port.companion : '')
   el('bar').hidden = true
   el('choose').focus()
 }
 
+api.version().then(version => { el('edition').textContent = 'ROM CONVERTER · V' + version })
 api.ports().then(data => {
   ports = data
   for (const [id, port] of Object.entries(ports)) {
@@ -68,6 +69,14 @@ for (const type of ['dragenter','dragover','dragleave','drop']) {
   })
 }
 
+// DuskLight also gets zelda.lod; without it the game still runs, drawing every model whole.
+function doneNote(port, event) {
+  const files = event.lod ? port.output + ' and ' + port.companion : port.output
+  const note = 'Copy ' + files + ' to SD:' + port.sd + ' ' + (port.extra || '')
+  return event.lodError ? note.trim() + '. zelda.lod could not be made: ' + event.lodError.slice(0, 120).replace(/\.$/, '') +
+    '. The game runs without it at full model detail.' : note
+}
+
 api.onStatus(event => {
   if (!selected) return
   if (event.closing) { el('note').textContent = 'You can close this window when conversion finishes.'; return }
@@ -85,8 +94,9 @@ api.onStatus(event => {
     el('bar').value = event.percent
   } else {
     el('heading').textContent = done ? 'Ready for your SD card' : 'Check your input'
-    el('note').textContent = done ? 'Copy ' + port.output + ' to SD:' + port.sd + ' ' + (port.extra || '') : event.error
-    el('status').textContent = done ? 'Game data verified' : port.support
+    el('note').textContent = done ? doneNote(port, event) : event.error
+    el('status').textContent = done ? (event.lodError ? 'Game data verified · zelda.lod not made' : 'Game data verified')
+      : port.support
     el('value').textContent = done ? '100%' : ''
     el('choose').textContent = done ? 'Show in folder' : 'Choose ' + port.input
     el('bar').value = done ? 100 : 0

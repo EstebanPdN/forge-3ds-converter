@@ -9,10 +9,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from twilight_pack import emit, publish
 
 
+def model_lod(bundle):
+    """DuskLight's zelda.lod beside zelda.twilight. A failure leaves zelda.twilight valid."""
+    from twilight_lod import build_lod
+    lod = bundle.with_name('zelda.lod')
+
+    def progress(phase, completed, total):
+        emit('progress', phase, completed, total, 'Building model detail levels')
+
+    try:
+        return {'lod': str(lod), 'lod_summary': build_lod(bundle, lod, progress)}
+    except Exception as error:
+        message = str(error) or type(error).__name__
+        emit('progress', 'lod-failed', 0, 0, message)
+        return {'lod': None, 'lod_error': message}
+
+
 def convert(port, source, output):
     if os.path.lexists(output):
         raise FileExistsError('The output already exists.')
+    if port == 'dusklight' and os.path.lexists(output.with_name('zelda.lod')):
+        raise FileExistsError('The output already exists: zelda.lod')
     last = None
+    extra = {}
 
     def report(phase, percent):
         nonlocal last
@@ -31,8 +50,10 @@ def convert(port, source, output):
         with gamecube_iso(port, source, report) as iso:
             if port == 'dusklight':
                 pack_iso(iso, output)
-                return
-            pack(iso, output, report)
+            else:
+                pack(iso, output, report)
+        if port == 'dusklight':
+            extra = model_lod(output)
     elif port == 'sm64ds':
         from sm64ds import core
         phases = {'Checking ROM': (0, 20), 'Creating .sm64ds': (20, 50), 'Verifying .sm64ds': (70, 29)}
@@ -50,7 +71,7 @@ def convert(port, source, output):
     else:
         raise ValueError('Unknown game.')
     size = output.stat().st_size
-    emit('complete', 'complete', size, size, 'Game data verified', output=str(output), bytes=size)
+    emit('complete', 'complete', size, size, 'Game data verified', output=str(output), bytes=size, **extra)
 
 
 if __name__ == '__main__':
