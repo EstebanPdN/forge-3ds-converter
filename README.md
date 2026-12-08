@@ -41,6 +41,10 @@ For DuskLight, `zelda.lod` holds simpler versions of the game's models for when 
 
 For GameCube discs, the app recognizes RVZ by its contents, even when the filename ends in `.iso`. Allow about 1.4 GiB of temporary space for the expanded disc plus space for the output. The temporary ISO is removed after conversion.
 
+## Updates
+
+Each time it opens, the converter asks GitHub for the latest release. If there is a newer one, it shows the release notes with **Update** and **Not now**. **Update** downloads the archive for your computer, checks it against `Converter-SHA256SUMS.txt` from the same release, then closes, swaps the app for the new one and reopens it. On macOS it replaces the `.app` bundle, elsewhere the extracted folder, so the app's folder must be writable. If anything fails, the current version stays and the reason is shown. Offline, the check is skipped silently.
+
 ## Building on macOS
 
 Install Node.js 22.12 or later, Python 3.12 or later, Xcode Command Line Tools and the WebAssembly toolchain (`brew install llvm lld wasi-libc wasi-runtimes`). From the repository root, run:
@@ -48,6 +52,7 @@ Install Node.js 22.12 or later, Python 3.12 or later, Xcode Command Line Tools a
 ```sh
 npm ci
 python3 -m unittest discover
+npm test
 npm run build -- mac-arm64
 ```
 

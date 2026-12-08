@@ -2,11 +2,12 @@
   "name": "forge-3ds-converter",
   "productName": "Forge 3DS Converter",
   "description": "Forge Store ROM conversion tools for Nintendo 3DS ports",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {
-    "build": "python3 build.py"
+    "build": "python3 build.py",
+    "test": "node --test test_updater.cjs"
   },
   "devDependencies": {
     "@electron/packager": "20.3.0"

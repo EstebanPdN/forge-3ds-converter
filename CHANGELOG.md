@@ -1,5 +1,11 @@
 # Version history
 
+## [v1.5](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.5)
+
+- On launch the app checks GitHub Releases and offers newer versions with their notes. **Update** downloads the archive for your computer, checks its SHA-256 against the release manifest, replaces the app and reopens it. If anything fails, the current version is kept.
+- **Not now** warns that files made with an old version may not work with the latest ports, and leaves an **Update available** badge.
+- Animated screens, port cards, drop zone, progress, success and errors. Motion is reduced when the system asks for it.
+
 ## [v1.4](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.4)
 
 - DuskLight conversions also write `zelda.lod`, the model detail levels that make the game faster. Copy it to `/3ds/DuskLight/` next to `zelda.twilight`.
