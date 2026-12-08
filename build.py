@@ -87,7 +87,7 @@ def build(target, lod_tools):
         ui = work / 'app'
         run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
         shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True)
-        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'ports.json'):
+        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs', 'ports.json'):
             shutil.copy2(SOURCE / entry, ui)
         run(SOURCE / 'node_modules/.bin/electron-packager', ui, NAME, '--electron-version=44.9.3',
             f'--platform={platform}', f'--arch={arch}', f'--out={work}', '--no-prune',
