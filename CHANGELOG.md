@@ -5,6 +5,7 @@
 - On launch the app checks GitHub Releases and offers newer versions with their notes. **Update** downloads the archive for your computer, checks its SHA-256 against the release manifest, replaces the app and reopens it. If anything fails, the current version is kept.
 - **Not now** warns that files made with an old version may not work with the latest ports, and leaves an **Update available** badge.
 - Animated screens, port cards, drop zone, progress, success and errors. Motion is reduced when the system asks for it.
+- Super Mario 64 DS makes `data.sm64ds`: the game data and the native models in one file, for beta-03 and later. Older `mario.sm64ds` files do not work with beta-03; extract again. Copy it to `/3ds/sm64ds/`.
 
 ## [v1.4](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.4)
 

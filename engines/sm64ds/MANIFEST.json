@@ -1,0 +1,167 @@
+{
+  "package": "sm64ds",
+  "format": "SM64DSP2",
+  "format_version": 2,
+  "bank_set_sha256": "aafffb633f8b214cda380aef994e1f98515f2bfdadb3c2edc5c69f656c7f6015",
+  "bank_count": 542,
+  "python": ">=3.13 (stdlib only)",
+  "source_revision": "0a631be2e09143ae15510ae58183422ac08dfba9+local-changes",
+  "vendored": {},
+  "phases": [
+    {
+      "name": "Checking ROM",
+      "share": 3
+    },
+    {
+      "name": "Creating .sm64ds",
+      "share": 5
+    },
+    {
+      "name": "Cooking native banks",
+      "share": 80
+    },
+    {
+      "name": "Writing native banks",
+      "share": 4
+    },
+    {
+      "name": "Verifying .sm64ds",
+      "share": 8
+    }
+  ],
+  "total_bytes": 474837,
+  "files": {
+    "CREDITS.txt": {
+      "bytes": 887,
+      "sha256": "6dd43236ab3daf9d6b497970ad93509169707f8a8ab5da859158f0ec1b9845a9"
+    },
+    "__init__.py": {
+      "bytes": 333,
+      "sha256": "3af87327cfc4787e95ab35a00158847e76835e715899d5ad8795523d3f6a3a25"
+    },
+    "__main__.py": {
+      "bytes": 252,
+      "sha256": "81a51e43b53224812fe56806134129bd145ebeef7286a722459b06fc38172566"
+    },
+    "core.py": {
+      "bytes": 20397,
+      "sha256": "b111fc0c6306df9cacb3861e3c8ca78362a9870bd54d07d563fd3b5b184d6545"
+    },
+    "native/__init__.py": {
+      "bytes": 83,
+      "sha256": "402c91ef4b5db7323e6b7b2312eaebaedf55b2e9b652589d9185e2ab14ffb802"
+    },
+    "native/animation_profiles.json": {
+      "bytes": 855,
+      "sha256": "01774b675826327427fe7272ceda4b16b0da7468b19f3a9231388cdf7c60d8b9"
+    },
+    "native/animation_profiles.py": {
+      "bytes": 3315,
+      "sha256": "0692a3d5727b9a18568c4117046affe68dd6da7dea115f9cb5e0b7ae19629401"
+    },
+    "native/audit_models.py": {
+      "bytes": 8515,
+      "sha256": "41c00b5c40164259ed3c73cd759e5f4036bf5f91ac7202b9a2c4fb418b06febd"
+    },
+    "native/author_catalog.py": {
+      "bytes": 8269,
+      "sha256": "455751c38fdcaf567080a94fdf2c824893ff226b58d7c7383e7182915704b4ef"
+    },
+    "native/background_profiles.json": {
+      "bytes": 1453,
+      "sha256": "36f05312452c78b3935e4a7778757b976109c6ba99fc121be0d3f848bbdfe157"
+    },
+    "native/backgrounds.py": {
+      "bytes": 14521,
+      "sha256": "bf2de1e1c33a8d8c88d645ecf5dd20318a19b3b10004dd051f6b290db8c12790"
+    },
+    "native/bank.py": {
+      "bytes": 5370,
+      "sha256": "34eabf91bd793726a83f1adfa21ec17c3bb4506e67e20eb0a955e54a56ecf6ab"
+    },
+    "native/bank_cook.py": {
+      "bytes": 8458,
+      "sha256": "7c634c5071bf354741d145336926362cc603e8fb62e3fd33f8a5404668e50c4f"
+    },
+    "native/cook_model.py": {
+      "bytes": 27484,
+      "sha256": "def32995f15bd05c4c9a1a0901db2e01a39a57387afa8b2b60344bb1795747ec"
+    },
+    "native/font.py": {
+      "bytes": 6325,
+      "sha256": "50b1518320cf79c80ef5948ef7420ab21caab5d44e2bb299546eb4bb9aebfb42"
+    },
+    "native/font_profile.json": {
+      "bytes": 1450,
+      "sha256": "4cf891c7ac0ba421774696834b058ad6eb895ad8d88e1cb522b7a13f17f50c32"
+    },
+    "native/image_bank.py": {
+      "bytes": 1859,
+      "sha256": "492c9b152a730f1b3853f099c85c303661e32024f2a59a4deb6b20c3bd489d59"
+    },
+    "native/menu2d.py": {
+      "bytes": 10360,
+      "sha256": "b559e5e24e80942b5ec4afafa29f99189ade9217550eee74d97c8a4f17b8efd9"
+    },
+    "native/menu2d_profile.json": {
+      "bytes": 2220,
+      "sha256": "950cc01e929ca604fb9863d949d952cb175105af0473ef337fc023884169625d"
+    },
+    "native/menu_backdrop_profile.json": {
+      "bytes": 1255,
+      "sha256": "0149fb5837ce4720d4555060e2267bf383b4cd3bc34de2467b76f6bbab90e6ac"
+    },
+    "native/menu_backdrops.py": {
+      "bytes": 10778,
+      "sha256": "b5a818f9ac932f6f4d152e732ea0ad1e8279376680f824214c7ec0dbe6e05179"
+    },
+    "native/menu_obj.py": {
+      "bytes": 14326,
+      "sha256": "220fe00a58ab1d29df0c7615f0020e1c2edbd02e55a739cda9f30f2322b2ee8a"
+    },
+    "native/menu_obj_profile.json": {
+      "bytes": 2037,
+      "sha256": "e2c9d9f3a72c279a7ea8ea35b2f0f284c0e3ce4a5edefc15224b4dbfa580a7e9"
+    },
+    "native/ndsrom.py": {
+      "bytes": 10931,
+      "sha256": "67652639ec901aa54c826d9239733dafdf1c5c58a09dce3a30d6212688470403"
+    },
+    "native/nitro2d.py": {
+      "bytes": 6345,
+      "sha256": "5feecc95c8ed31db9655b013fb0cf550a28cc80b75c96c3b7e28832bd4c05431"
+    },
+    "native/particle_profiles.json": {
+      "bytes": 2326,
+      "sha256": "956a84f886b920284ddd92f990ae836375f3793128d984ac22abcb52787cfb42"
+    },
+    "native/particles.py": {
+      "bytes": 10478,
+      "sha256": "8352e962a45b0f0563ebce1365f9c4dba0e69c9f7ece5f11a38dfb446fef639d"
+    },
+    "native/source_members.py": {
+      "bytes": 3703,
+      "sha256": "f2125c02501f0504b41624c623ff89598a338de25012bdd9b6bb9e406ea9af39"
+    },
+    "native/sprite_profiles.json": {
+      "bytes": 6203,
+      "sha256": "024839a6014147b9df181c9d16d042dbc7fd1f83dd2ee60e71ec129da1e0e13e"
+    },
+    "native/sprite_profiles.py": {
+      "bytes": 2363,
+      "sha256": "b438d41a885c6b08f5afad1401a2196f348dc0d17a25f822669fd17b2ea46335"
+    },
+    "native/texture_sequence.py": {
+      "bytes": 6058,
+      "sha256": "c558a5c499529641b96cf0d4bf53f2735a95e9043880207f2a94de2300aa0bb3"
+    },
+    "native/textures.py": {
+      "bytes": 4061,
+      "sha256": "c85c788c7554b114c35dae5247d98a6dddacc9728aa4573092b7414d91cebcf3"
+    },
+    "recipes.json.zlib": {
+      "bytes": 271567,
+      "sha256": "2f4e8970a91a698505cf77a2556a40115bc77cc42b416e3919d77a91aefce489"
+    }
+  }
+}
