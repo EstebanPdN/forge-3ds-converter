@@ -27,7 +27,7 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 | DuskLight | Twilight Princess for GameCube, USA or PAL revision 0 (`GZ2E01` or `GZ2P01`), ISO or RVZ | `zelda.twilight` and `zelda.lod` | `/3ds/DuskLight/` |
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
-| Super Mario 64 DS | European NDS ROM, ASMP revision 0 | `mario.sm64ds` | `/3ds/sm64ds/` for builds that use this file |
+| Super Mario 64 DS | European NDS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
 
 Check your port's installation guide for the files its particular build needs.
 
@@ -41,6 +41,10 @@ For DuskLight, `zelda.lod` holds simpler versions of the game's models for when 
 
 For GameCube discs, the app recognizes RVZ by its contents, even when the filename ends in `.iso`. Allow about 1.4 GiB of temporary space for the expanded disc plus space for the output. The temporary ISO is removed after conversion.
 
+## Updates
+
+Each time it opens, the converter asks GitHub for the latest release. If there is a newer one, it shows the release notes with **Update** and **Not now**. **Update** downloads the archive for your computer, checks it against `Converter-SHA256SUMS.txt` from the same release, then closes, swaps the app for the new one and reopens it. On macOS it replaces the `.app` bundle, elsewhere the extracted folder, so the app's folder must be writable. If anything fails, the current version stays and the reason is shown. Offline, the check is skipped silently.
+
 ## Building on macOS
 
 Install Node.js 22.12 or later, Python 3.12 or later, Xcode Command Line Tools and the WebAssembly toolchain (`brew install llvm lld wasi-libc wasi-runtimes`). From the repository root, run:
@@ -48,6 +52,7 @@ Install Node.js 22.12 or later, Python 3.12 or later, Xcode Command Line Tools a
 ```sh
 npm ci
 python3 -m unittest discover
+npm test
 npm run build -- mac-arm64
 ```
 
@@ -63,4 +68,4 @@ RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/t
 
 ## Development
 
-This project was developed with the help of [OpenAI Codex](https://openai.com/codex/). Learn more about the development process [here](AI_DEVELOPMENT.md).
+This project was developed with the help of [OpenAI Codex](https://openai.com/codex/) and [Claude Code](https://claude.com/product/claude-code). Learn more about the development process [here](AI_DEVELOPMENT.md).

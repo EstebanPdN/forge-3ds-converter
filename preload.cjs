@@ -5,5 +5,10 @@ contextBridge.exposeInMainWorld('converter', {
   choose: id => ipcRenderer.invoke('choose', id),
   drop: (id, file) => ipcRenderer.send('drop', id, file ? webUtils.getPathForFile(file) : ''),
   reveal: () => ipcRenderer.send('reveal'),
-  onStatus: callback => ipcRenderer.on('status', (_, update) => callback(update))
+  onStatus: callback => ipcRenderer.on('status', (_, update) => callback(update)),
+  update: {
+    check: () => ipcRenderer.invoke('update-check'),
+    install: () => ipcRenderer.invoke('update-install'),
+    onProgress: callback => ipcRenderer.on('update-progress', (_, update) => callback(update))
+  }
 })

@@ -1,11 +1,14 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron')
 const { spawn } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
 
 const ports = require('./ports.json')
+const updater = require('./updater.cjs')
 app.commandLine.appendSwitch('lang', 'en-US')
 let window, running = false, resultPath
+let updateCheck, updating = false, updateAbort, updateTask, updateStaged = false
 const backend = path.join(process.resourcesPath, 'backend')
 const python = path.join(backend, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
@@ -26,7 +29,7 @@ function readableError(detail, port) {
 }
 
 function convert(id, source) {
-  if (running || !Object.hasOwn(ports, id)) return
+  if (running || updating || !Object.hasOwn(ports, id)) return
   const port = ports[id]
   resultPath = undefined
   if (typeof source !== 'string' || !path.isAbsolute(source) ||
@@ -85,11 +88,17 @@ app.whenReady().then(() => {
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true}})
   window.on('close', event => {
     if (running) { event.preventDefault(); send({closing:true}) }
+    else if (updating && !updateStaged) {
+      // Stop the download and remove the partial files before closing.
+      event.preventDefault()
+      updateAbort.abort()
+      updateTask.catch(() => {}).finally(() => window.destroy())
+    }
   })
   ipcMain.handle('ports', () => ports)
   ipcMain.handle('version', () => app.getVersion())
   ipcMain.handle('choose', async (_, id) => {
-    if (running || !Object.hasOwn(ports, id)) return
+    if (running || updating || !Object.hasOwn(ports, id)) return
     const port = ports[id]
     const choice = await dialog.showOpenDialog(window,{properties:['openFile'],
       title:'Choose ' + port.name + ' game data', buttonLabel:'Open',
@@ -98,6 +107,34 @@ app.whenReady().then(() => {
   })
   ipcMain.on('drop', (_, id, file) => convert(id, file))
   ipcMain.on('reveal', () => { if (resultPath) shell.showItemInFolder(resultPath) })
+  // Updates: checked once per launch; a failure left by the install helper is reported once.
+  const failureFile = path.join(app.getPath('userData'), 'update-error.txt')
+  updateCheck = updater.check(app.getVersion())
+  ipcMain.handle('update-check', async () => {
+    let failure
+    try { failure = fs.readFileSync(failureFile, 'utf8').trim().slice(0, 300); fs.rmSync(failureFile) } catch {}
+    const info = await updateCheck
+    return {info:info && {current:info.current, latest:info.latest, notes:info.notes, size:info.asset?.size}, failure}
+  })
+  ipcMain.handle('update-install', async () => {
+    const info = await updateCheck
+    if (!info) return {error:'none'}
+    if (running || updating) return {error:'busy'}
+    updating = true
+    updateAbort = new AbortController()
+    updateTask = updater.install(info, {signal:updateAbort.signal, resultFile:failureFile, packaged:app.isPackaged,
+      progress:update => { if (!window.isDestroyed()) window.webContents.send('update-progress', update) }})
+    try {
+      await updateTask
+    } catch (error) {
+      updating = false
+      return {error:error.code || 'failed', detail:String(error.message).slice(0, 300)}
+    }
+    // The helper waits for this process to exit before swapping the files.
+    updateStaged = true
+    setTimeout(() => app.quit(), 600)
+    return {ok:true}
+  })
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({action:'deny'}))
   window.loadFile(path.join(__dirname,'ui','index.html'))

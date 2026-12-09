@@ -56,11 +56,9 @@ def convert(port, source, output):
             extra = model_lod(output)
     elif port == 'sm64ds':
         from sm64ds import core
-        phases = {'Checking ROM': (0, 20), 'Creating .sm64ds': (20, 50), 'Verifying .sm64ds': (70, 29)}
 
         def progress(label, done, total):
-            start, width = phases[label]
-            report(label, start + width * done // total)
+            report(label, core.overall_percent(label, done, total))
 
         # The original DS packer replaces the requested destination. Give it a
         # private target and publish the verified bytes with no-replace semantics.

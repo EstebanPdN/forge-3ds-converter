@@ -20,7 +20,7 @@
   "sm64ds": {
     "name": "Super Mario 64 DS", "system": "Nintendo DS", "input": "NDS ROM", "extensions": ["nds"],
     "support": "European Nintendo DS ROM · ASMP, revision 0",
-    "output": "mario.sm64ds", "sd": "/3ds/sm64ds/",
+    "output": "data.sm64ds", "sd": "/3ds/sm64ds/",
     "logo": "art/sm64ds-logo.webp", "art": "art/sm64ds-art.webp"
   }
 }

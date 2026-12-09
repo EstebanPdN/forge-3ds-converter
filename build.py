@@ -72,6 +72,10 @@ def build(target, lod_tools):
         backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
         for name in ('twilight_pack.py', 'twilight_lod.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
             shutil.copy2(SOURCE / name, backend)
+        # Super Mario 64 DS: the data.sm64ds packer and native bank cook, vendored from the
+        # SM64DS repository (tools/sm64ds_packer/bundle.py). Replaces the base package's copy.
+        shutil.rmtree(backend / 'sm64ds')
+        shutil.copytree(SOURCE / 'engines/sm64ds', backend / 'sm64ds')
         # DuskLight zelda.lod: one WebAssembly build for every target, run by Electron as Node.
         for path in (SOURCE / 'model_lod/lod_runner.cjs', *lod_tools):
             shutil.copy2(path, backend)
@@ -87,7 +91,7 @@ def build(target, lod_tools):
         ui = work / 'app'
         run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
         shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True)
-        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'ports.json'):
+        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs', 'ports.json'):
             shutil.copy2(SOURCE / entry, ui)
         run(SOURCE / 'node_modules/.bin/electron-packager', ui, NAME, '--electron-version=44.9.3',
             f'--platform={platform}', f'--arch={arch}', f'--out={work}', '--no-prune',

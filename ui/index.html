@@ -2,16 +2,28 @@
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'"><title>Forge Store · 3DS ROM Converter</title><link rel="stylesheet" href="style.css"></head>
 <body data-port="dusklight">
 <header id="hero">
-<img id="art" src="art/dusklight-art.jpg" alt="">
-<nav><span class="brand"><img src="art/forge.png" alt=""><b>forge<span>.store</span></b></span><span class="platform">Nintendo <strong>3DS</strong></span></nav>
+<div id="artwrap"><img id="art" src="art/dusklight-art.jpg" alt=""></div>
+<nav><span class="brand"><img src="art/forge.png" alt=""><b>forge<span>.store</span></b></span><span class="nav-end"><button class="badge" id="update-badge" hidden><i></i><span id="update-badge-text"></span></button><span class="platform">Nintendo <strong>3DS</strong></span></span></nav>
 <div class="hero-foot"><small id="route">GameCube → Nintendo 3DS</small><img id="logo" src="logo.png" alt="DuskLight"></div>
 </header>
 <main>
 <section id="library"><div class="section-head"><div><small id="edition">ROM CONVERTER</small><h1>Choose a port</h1></div></div><div id="games"></div></section>
 <section id="detail" hidden>
-<div class="section-head"><div><small id="format"></small><h1 id="heading"></h1></div><button class="back" id="back">‹ All ports</button></div>
+<div class="section-head"><div><small id="format"></small><h1><svg id="tick" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="10"/><path d="M7.4 12.4l3.1 3.1 6.1-6.3"/></svg><span id="heading"></span></h1></div><button class="back" id="back"><span class="chev">‹</span> All ports</button></div>
 <div id="zone"><p id="note"></p><button class="action" id="choose"></button></div>
 <div class="status"><span role="status" id="status"></span><output id="value"></output></div>
-<progress id="bar" aria-label="Conversion progress" max="100" value="0" hidden></progress>
+<div class="bar" id="bar" role="progressbar" aria-label="Conversion progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><i></i></div>
 </section>
-</main><script src="ui.js"></script></body></html>
+</main>
+<canvas id="confetti" aria-hidden="true" hidden></canvas>
+<div class="modal" id="update" data-state="info" hidden>
+<div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-message">
+<div class="sheet-head"><span class="sheet-icon" aria-hidden="true"><svg class="i-info" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg><svg class="i-warning" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.2m0 2.6v.1"/></svg><svg class="i-error" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div><small id="update-kicker"></small><h2 id="update-title"></h2></div></div>
+<p class="versions" id="update-versions"></p>
+<div class="notes" id="update-notes" tabindex="0"></div>
+<p class="message" id="update-message" hidden></p>
+<div class="update-progress" id="update-progress" hidden><div class="status"><span id="update-stage"></span><output id="update-value"></output></div><div class="bar live" id="update-bar" role="progressbar" aria-labelledby="update-stage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div>
+<div class="sheet-actions"><button class="ghost" id="update-secondary"></button><button class="action" id="update-primary"></button></div>
+</div>
+</div>
+<script src="motion.js"></script><script src="ui.js"></script><script src="update.js"></script></body></html>
