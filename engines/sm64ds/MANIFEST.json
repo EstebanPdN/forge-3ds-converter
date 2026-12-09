@@ -1,11 +1,11 @@
 {
   "package": "sm64ds",
-  "format": "SM64DSP2",
-  "format_version": 2,
+  "format": "SM64DSP3",
+  "format_version": 3,
   "bank_set_sha256": "aafffb633f8b214cda380aef994e1f98515f2bfdadb3c2edc5c69f656c7f6015",
   "bank_count": 542,
   "python": ">=3.13 (stdlib only)",
-  "source_revision": "0a631be2e09143ae15510ae58183422ac08dfba9+local-changes",
+  "source_revision": "9df60fe65a27ef61590af23abfacd83d7c0043b3",
   "vendored": {},
   "phases": [
     {
@@ -29,7 +29,7 @@
       "share": 8
     }
   ],
-  "total_bytes": 474837,
+  "total_bytes": 532129,
   "files": {
     "CREDITS.txt": {
       "bytes": 887,
@@ -44,8 +44,12 @@
       "sha256": "81a51e43b53224812fe56806134129bd145ebeef7286a722459b06fc38172566"
     },
     "core.py": {
-      "bytes": 20397,
-      "sha256": "b111fc0c6306df9cacb3861e3c8ca78362a9870bd54d07d563fd3b5b184d6545"
+      "bytes": 36647,
+      "sha256": "6f80a83e7444dffe159c3c2be73a08662baf6ab73c917f6ccaa54b98f0b78c69"
+    },
+    "level_sets.py": {
+      "bytes": 17995,
+      "sha256": "48ed86535f2216d6bb6cdf2477758072fffc75e9d30d4bd5bf0da92a30592756"
     },
     "native/__init__.py": {
       "bytes": 83,
@@ -158,6 +162,10 @@
     "native/textures.py": {
       "bytes": 4061,
       "sha256": "c85c788c7554b114c35dae5247d98a6dddacc9728aa4573092b7414d91cebcf3"
+    },
+    "preload_seed.json": {
+      "bytes": 23047,
+      "sha256": "c7abb646f7414a5bf3c0f2cb1489b62b19bb36f2d19b04cadbbe796504b5d623"
     },
     "recipes.json.zlib": {
       "bytes": 271567,

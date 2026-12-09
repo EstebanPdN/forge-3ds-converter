@@ -27,7 +27,7 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 | DuskLight | Twilight Princess for GameCube, USA or PAL revision 0 (`GZ2E01` or `GZ2P01`), ISO or RVZ | `zelda.twilight` and `zelda.lod` | `/3ds/DuskLight/` |
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
-| Super Mario 64 DS | European NDS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
+| Super Mario 64 3DS | European Super Mario 64 DS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
 
 Check your port's installation guide for the files its particular build needs.
 

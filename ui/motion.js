@@ -12,7 +12,8 @@ const motion = (() => {
 
   // Screen change: the old section slides out, the new one slides in from the other side.
   let swapToken = 0
-  async function swap(from, to, direction = 1) {
+  // onShow runs in the frame the new section appears, so its children animate together with it.
+  async function swap(from, to, direction = 1, onShow) {
     const token = ++swapToken
     const out = play(from, [{opacity:1, transform:'none'}, {opacity:0, transform:`translateX(${-18 * direction}px)`}],
       {duration:140, easing:'ease-in', fill:'forwards'})
@@ -21,6 +22,7 @@ const motion = (() => {
     from.hidden = true
     out?.cancel()
     to.hidden = false
+    onShow?.()
     await done(play(to, [{opacity:0, transform:`translateX(${24 * direction}px)`}, {opacity:1, transform:'none'}],
       {duration:320}))
     return token === swapToken
