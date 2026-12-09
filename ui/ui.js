@@ -45,11 +45,10 @@ function openPort(id) {
   el('bar').classList.remove('live', 'complete')
   setBar(el('bar'), 0)
   setZone()
-  motion.swap(el('library'), el('detail'), 1).then(shown => {
-    if (!shown) return
-    el('choose').focus()
-    motion.stagger([el('zone'), el('zone').nextElementSibling], {delay:70, start:0, from:'translateY(10px)'})
-  })
+  // The drop zone and status rise in with the section, once; starting them after the slide made them blink.
+  motion.swap(el('library'), el('detail'), 1,
+    () => motion.stagger([el('zone'), el('zone').nextElementSibling], {delay:70, start:90, from:'translateY(10px)'})
+  ).then(shown => { if (shown) el('choose').focus({preventScroll:true}) })
 }
 
 api.version().then(version => { el('edition').textContent = 'ROM CONVERTER · V' + version })

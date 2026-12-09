@@ -1,5 +1,10 @@
 # Version history
 
+## [v1.6](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.6)
+
+- Super Mario 64 DS makes `data.sm64ds` for Super Mario 64 3DS v1.0, with each level's preload. Files from 1.5 or earlier do not work with v1.0; make it again.
+- Opening a port no longer blinks: the drop zone and status appear once, with the screen.
+
 ## [v1.5](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.5)
 
 - On launch the app checks GitHub Releases and offers newer versions with their notes. **Update** downloads the archive for your computer, checks its SHA-256 against the release manifest, replaces the app and reopens it. If anything fails, the current version is kept.
