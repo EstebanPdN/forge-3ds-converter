@@ -24,7 +24,7 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 
 | Port | Accepted input | Output | SD card folder |
 | --- | --- | --- | --- |
-| Twilight Princess 3D, on Macs with Apple silicon | Twilight Princess for GameCube, revision 0: USA (`GZ2E01`) or Europe (`GZ2P01`), ISO or RVZ | `data.twilight` | `/3ds/zeldatp/` |
+| Twilight Princess 3D | Twilight Princess for GameCube, revision 0: USA (`GZ2E01`) or Europe (`GZ2P01`), ISO or RVZ | `data.twilight` | `/3ds/zeldatp/` |
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
 | Super Mario 64 3DS | European Super Mario 64 DS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
@@ -39,7 +39,7 @@ Check your port's installation guide for the files its particular build needs.
 
 **Your disc decides the languages.** The European disc (`GZ2P01`) has five, English, German, French, Spanish and Italian, and the game follows the language of your console. The USA disc (`GZ2E01`) is in English only.
 
-The conversion takes 10 to 40 minutes, uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. For now it needs a Mac with Apple silicon and macOS 14 or later, so the packages for Intel Macs, Windows and Linux do not show this port.
+The conversion can take from 10 minutes to more than an hour, depending on your computer. It uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
 
 ## Using the converter
 
@@ -70,7 +70,7 @@ RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/t
 
 ## Twilight Princess 3D engine
 
-`engines/zeldatp/` is the game's own converter, vendored byte-identical, with its origin and the SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. `ports.json` lists the targets that include it.
+`engines/zeldatp/` is the game's own converter, vendored byte-identical, with its origin and the SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. Its native programs for each system are in `engines/zeldatp/programs/`.
 
 ## Development
 

@@ -1,5 +1,10 @@
 # Version history
 
+## [v2.1](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.1)
+
+- Twilight Princess 3D can now be converted on Windows, Linux and Intel Macs too. In 2.0 only the package for Apple silicon showed it.
+- `data.twilight` files made with 2.0 are still good. There is no need to make them again.
+
 ## [v2.0](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.0)
 
 - New port: Twilight Princess 3D, the new name of DuskLight from v1.0 on. It makes `data.twilight`, one file with everything already prepared for the 3DS, from your ISO or RVZ. For now it needs a Mac with Apple silicon.
