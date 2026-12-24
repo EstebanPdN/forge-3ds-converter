@@ -1,6 +1,6 @@
 # Version history
 
-## [v2.1.1](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.1.1)
+## [v2.2](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.2)
 
 - Fixed on Windows: a Twilight Princess 3D conversion could stop with "Permission denied". If it happened to you, start it again with this version.
 

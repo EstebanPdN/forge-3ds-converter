@@ -12,6 +12,9 @@ let updateCheck, updating = false, updateAbort, updateTask, updateStaged = false
 const backend = path.join(process.resourcesPath, 'backend')
 const python = path.join(backend, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
+// 2.2.0 is called 2.2, as its release.
+const version = () => app.getVersion().replace(/^(\d+\.\d+)\.0$/, '$1')
+
 function send(update) {
   window.webContents.send('status', update)
 }
@@ -79,7 +82,7 @@ app.whenReady().then(() => {
     }
   })
   ipcMain.handle('ports', () => ports)
-  ipcMain.handle('version', () => app.getVersion())
+  ipcMain.handle('version', version)
   ipcMain.handle('choose', async (_, id) => {
     if (running || updating || !Object.hasOwn(ports, id)) return
     const port = ports[id]
@@ -92,7 +95,7 @@ app.whenReady().then(() => {
   ipcMain.on('reveal', () => { if (resultPath) shell.showItemInFolder(resultPath) })
   // Updates: checked once per launch; a failure left by the install helper is reported once.
   const failureFile = path.join(app.getPath('userData'), 'update-error.txt')
-  updateCheck = updater.check(app.getVersion())
+  updateCheck = updater.check(version())
   ipcMain.handle('update-check', async () => {
     let failure
     try { failure = fs.readFileSync(failureFile, 'utf8').trim().slice(0, 300); fs.rmSync(failureFile) } catch {}
