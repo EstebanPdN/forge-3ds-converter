@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -18,9 +18,7 @@ function send(update) {
 
 function readableError(detail, port) {
   if (/already exists|File exists|WinError (80|183)|appeared during/i.test(detail))
-    return (detail.match(/already exists: (zelda\.lod)/)?.[1] || port.output) +
-      ' already exists next to the input. Move it before trying again.'
-  if (/Requires GameCube/i.test(detail)) return 'Use a USA or PAL GameCube ISO, revision 0.'
+    return port.output + ' already exists next to the input. Move it before trying again.'
   if (/space left|disk full|WinError 112/i.test(detail)) return 'The drive is out of free space.'
   if (/Permission|Access is denied|read-only/i.test(detail)) return 'Check the folder’s read and write permissions.'
   if (/not found|No such file/i.test(detail)) return 'A required file could not be found.'
@@ -41,16 +39,11 @@ function convert(id, source) {
   const output = path.join(path.dirname(source), port.output)
   send({phase:'Checking the input file', percent:0, name:path.basename(source)})
   const args = [path.join(backend, 'cartridge.py'), id, source, output]
-  // The DuskLight level-of-detail builder runs on this Electron binary as Node.
+  // Twilight Princess 3D goes on from what a stopped conversion left in its work folder.
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
-    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_NODE:process.execPath}})
-  let failure = '', complete, packed = false, lastPercent = -1, lastLabel
-  // DuskLight leaves the last fifth to zelda.lod.
-  const phases = {
-    inspect:[0,0,'Checking the disc index'], pack:[16,28,'Packing game data'],
-    verify:[44,16,'Verifying the archive'], readback:[60,12,'Comparing the original files'],
-    lod:[80,18,'Building model detail levels (zelda.lod)'], 'lod-check':[98,1,'Checking zelda.lod']
-  }
+    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_WORK:path.join(app.getPath('userData'), 'zeldatp')}})
+  const awake = powerSaveBlocker.start('prevent-app-suspension')
+  let failure = '', complete
   child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
   child.once('error', error => { failure = error.message })
   createInterface({input:child.stdout}).on('line', line => {
@@ -58,24 +51,14 @@ function convert(id, source) {
     try { event = JSON.parse(line) } catch { return }
     if (event.event === 'complete') { complete = event; return }
     if (event.event === 'error') { failure = event.message; return }
-    if (event.phase === 'pack') packed = true
-    if (event.phase === 'cartridge') { send({phase:event.message, percent:event.completed}); return }
-    const phase = event.phase === 'source-hash'
-      ? (packed ? [72,8,'Checking the final ISO checksum'] : [0,16,'Reading the ISO'])
-      : phases[event.phase]
-    if (!phase) return
-    const [base, width, label] = phase
-    const percent = base + Math.floor(width * event.completed / Math.max(1,event.total))
-    if (lastPercent === percent && lastLabel === label) return
-    lastPercent = percent
-    lastLabel = label
-    send({phase:label, percent})
+    if (event.phase === 'cartridge') send({phase:event.message, percent:event.completed})
   })
   child.once('close', code => {
     running = false
+    powerSaveBlocker.stop(awake)
     if (code === 0 && complete?.output === output) {
       resultPath = output
-      send({done:true, bytes:complete.bytes, lod:complete.lod, lodError:complete.lod_error})
+      send({done:true, bytes:complete.bytes})
     } else send({error:readableError(failure || 'The conversion process stopped unexpectedly.', port)})
   })
 }

@@ -6,7 +6,6 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent
@@ -16,8 +15,6 @@ BASE = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v1.2
 NOD = 'https://github.com/encounter/nod/releases/download/v1.4.4/'
 TARGETS = json.loads((SOURCE / 'dependencies.json').read_text())
 NAME = 'Forge 3DS Converter'
-sys.path.insert(0, str(SOURCE / 'model_lod'))
-import build_wasm  # noqa: E402
 
 
 def run(*args):
@@ -59,7 +56,7 @@ def dependency(filename, checksum):
     return path
 
 
-def build(target, lod_tools):
+def build(target):
     CACHE.mkdir(parents=True, exist_ok=True)
     platform = {'mac': 'darwin', 'windows': 'win32', 'linux': 'linux'}[target.split('-')[0]]
     arch = 'arm64' if target == 'mac-arm64' else 'x64'
@@ -70,20 +67,17 @@ def build(target, lod_tools):
         base.mkdir()
         run('tar', '-xf', archive, '-C', base)
         backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
-        for name in ('twilight_pack.py', 'twilight_lod.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
+        for name in ('disc_tools.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
             shutil.copy2(SOURCE / name, backend)
         # Super Mario 64 DS: the data.sm64ds packer and native bank cook, vendored from the
         # SM64DS repository (tools/sm64ds_packer/bundle.py). Replaces the base package's copy.
         shutil.rmtree(backend / 'sm64ds')
         shutil.copytree(SOURCE / 'engines/sm64ds', backend / 'sm64ds')
-        # DuskLight zelda.lod: one WebAssembly build for every target, run by Electron as Node.
-        for path in (SOURCE / 'model_lod/lod_runner.cjs', *lod_tools):
-            shutil.copy2(path, backend)
-        licenses = backend / 'model-lod-licenses'
-        licenses.mkdir()
-        shutil.copy2(SOURCE / 'model_lod/dusklight/LICENSE.md', licenses / 'DuskLight-LICENSE.md')
-        shutil.copy2(SOURCE / 'model_lod/dusklight/Source/extern/aurora/LICENSE', licenses / 'aurora-LICENSE')
-        shutil.copy2(SOURCE / 'model_lod/SOURCES.txt', licenses)
+        ports = json.loads((SOURCE / 'ports.json').read_text())
+        # Twilight Princess 3D: the game's own converter, whose programs are made for some systems only.
+        if target in ports['zeldatp']['only']:
+            shutil.copytree(SOURCE / 'engines/zeldatp', backend / 'zeldatp')
+        (backend / 'twilight_pack.py').unlink(missing_ok=True)  # the DuskLight betas' packer, up to 1.6
         decoder = backend / ('nodtool.exe' if platform == 'win32' else 'nodtool')
         shutil.copy2(helper, decoder)
         decoder.chmod(0o755)
@@ -91,8 +85,16 @@ def build(target, lod_tools):
         ui = work / 'app'
         run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
         shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True)
-        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs', 'ports.json'):
+        for old in (ui / 'ui/logo.png', *(ui / 'ui/art').glob('dusklight*')):
+            old.unlink(missing_ok=True)
+        for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs'):
             shutil.copy2(SOURCE / entry, ui)
+        ports = {name: port for name, port in ports.items() if target in port.pop('only', [target])}
+        (ui / 'ports.json').write_text(json.dumps(ports, indent=2))
+        for port in ports.values():
+            for picture in (port['logo'], port['art']):
+                if not (ui / 'ui' / picture).is_file():
+                    raise FileNotFoundError(f'ui/{picture} is missing. Put it there; it is not in the repository.')
         run(SOURCE / 'node_modules/.bin/electron-packager', ui, NAME, '--electron-version=44.9.3',
             f'--platform={platform}', f'--arch={arch}', f'--out={work}', '--no-prune',
             '--app-bundle-id=org.estebansforge.romconverter', *icon(work, platform))
@@ -125,9 +127,8 @@ if __name__ == '__main__':
     for target in args.target:
         if target not in TARGETS:
             parser.error(f'Unknown target: {target}')
-    lod_tools = build_wasm.build(OUT / 'model-lod')
     for target in args.target or TARGETS:
-        build(target, lod_tools)
+        build(target)
     archives = [OUT / ('Forge-3DS-Converter-' + t + ('.tar.gz' if t.startswith('linux') else '.zip')) for t in TARGETS]
     if all(path.exists() for path in archives):
         lines = []

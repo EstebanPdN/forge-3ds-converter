@@ -6,9 +6,9 @@ import shutil
 import subprocess
 import tempfile
 
-from twilight_pack import identity, require
+from disc_tools import identity, require
 
-DISC_IDS = {'dusklight': (b'GZ2E01', b'GZ2P01'), 'worms': (b'GWMP8P',)}
+DISC_IDS = {'zeldatp': (b'GZ2E01', b'GZ2P01'), 'worms': (b'GWMP8P',)}
 
 
 @contextmanager

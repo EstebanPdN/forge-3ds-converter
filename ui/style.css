@@ -12,7 +12,7 @@ nav>*{animation:drop .6s var(--spring) both}nav>:last-child{animation-delay:.08s
 .brand,.platform{display:inline-flex;align-items:center;background:#18191feb;border:1px solid #ffffff24;border-radius:16px;line-height:23px;padding:0 9px;color:#fff}
 .brand{padding-left:4px;gap:6px;letter-spacing:.2px}.brand img{width:19px;height:19px;border-radius:50%;transition:transform .5s var(--spring)}.brand:hover img{transform:rotate(-20deg) scale(1.1)}.brand b{font-size:15px}.brand b span{font-weight:500}.platform{font:600 12px/23px system-ui;gap:3px}.platform strong{color:#ff5d5c}
 .hero-foot{position:absolute;left:23px;right:20px;bottom:16px;display:flex;align-items:flex-start;flex-direction:column-reverse;gap:7px;animation:rise .7s var(--ease) .12s both}
-#logo{display:block;max-height:74px;max-width:245px;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 2px 4px #0d0d10)}
+#logo{display:block;max-height:74px;max-width:245px;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 2px 4px #0d0d10)}body[data-port=zeldatp] #logo{max-height:118px;margin-bottom:-6px}
 .hero-foot small{display:inline-block;font-weight:700;letter-spacing:.5px;color:#faf9ef;text-shadow:0 1px 3px black}
 main{height:264px;border-top:2px solid var(--accent);padding:18px 22px;background:radial-gradient(#ffffff09 .7px,transparent .9px) 0 0/6px 6px,linear-gradient(140deg,#2b2c30,#18191d);transition:border-color .4s}
 .section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
@@ -23,7 +23,7 @@ h1 span{display:inline-block}
 #tick{width:24px;height:24px;flex:none;color:var(--accent)}
 #tick circle,#tick path{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #tick circle{stroke-dasharray:63;transform:rotate(-90deg);transform-box:fill-box;transform-origin:center}#tick path{stroke-dasharray:16}
-#games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#games{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
 button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:2px solid white;outline-offset:2px}
 /* Port cards lift, the icon tilts and a sheen sweeps across on hover; they sink when pressed. */
 .tile{position:relative;overflow:hidden;min-width:0;color:inherit;border:1px solid #4b4c50;border-radius:11px;background:#2b2c31;padding:10px 4px 9px;display:grid;justify-items:center;gap:5px;transition:background .2s,border-color .2s,transform .3s var(--spring),box-shadow .3s var(--ease)}

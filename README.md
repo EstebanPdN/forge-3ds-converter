@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing DuskLight, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
+  <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing Twilight Princess 3D, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
 </p>
 
 Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. Conversion runs offline.
@@ -24,14 +24,22 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 
 | Port | Accepted input | Output | SD card folder |
 | --- | --- | --- | --- |
-| DuskLight | Twilight Princess for GameCube, USA or PAL revision 0 (`GZ2E01` or `GZ2P01`), ISO or RVZ | `zelda.twilight` and `zelda.lod` | `/3ds/DuskLight/` |
+| Twilight Princess 3D, on Macs with Apple silicon | Twilight Princess for GameCube, revision 0: USA (`GZ2E01`) or Europe (`GZ2P01`), ISO or RVZ | `data.twilight` | `/3ds/zeldatp/` |
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
 | Super Mario 64 3DS | European Super Mario 64 DS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
 
 Check your port's installation guide for the files its particular build needs.
 
-For DuskLight, `zelda.lod` holds simpler versions of the game's models for when they are far away, which makes the game faster. Copy it next to `zelda.twilight`. The game still runs without it, drawing every model at full detail. If it cannot be made, the converter says so and still finishes `zelda.twilight`.
+### Twilight Princess 3D
+
+`data.twilight` is the one data file of Twilight Princess 3D v1.0, the new name of DuskLight. It holds the game with its models, pictures and materials already prepared for the 3DS. The files of the betas do not work with v1.0, and `data.twilight` does not work with the betas.
+
+**Still on a DuskLight beta (01 to 03)?** Make `zelda.twilight` and `zelda.lod` with [converter v1.6](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.6), the last version with that port, and choose **Not now** when it offers this one.
+
+**Your disc decides the languages.** The European disc (`GZ2P01`) has five, English, German, French, Spanish and Italian, and the game follows the language of your console. The USA disc (`GZ2E01`) is in English only.
+
+The conversion takes 10 to 40 minutes, uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. For now it needs a Mac with Apple silicon and macOS 14 or later, so the packages for Intel Macs, Windows and Linux do not show this port.
 
 ## Using the converter
 
@@ -47,7 +55,7 @@ Each time it opens, the converter asks GitHub for the latest release. If there i
 
 ## Building on macOS
 
-Install Node.js 22.12 or later, Python 3.12 or later, Xcode Command Line Tools and the WebAssembly toolchain (`brew install llvm lld wasi-libc wasi-runtimes`). From the repository root, run:
+Install Node.js 22.12 or later, Python 3.12 or later and Xcode Command Line Tools. From the repository root, run:
 
 ```sh
 npm ci
@@ -56,15 +64,13 @@ npm test
 npm run build -- mac-arm64
 ```
 
-Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`.
-
-## Model detail levels
-
-`zelda.lod` is made by the DuskLight developer tool (`Tools/3ds/model_lod_build.cpp` and the runtime readers it uses), vendored byte-identical in `model_lod/dusklight/` with its origin in `model_lod/SOURCES.txt`. `model_lod/build_wasm.py` compiles it once to WebAssembly, and the app runs it on its own Electron binary with Node's WASI, so the same binary serves all four targets. The build reproduces the developer's Apple silicon build exactly: contracted multiply-adds are fused, and the joint angles' cosines and sines come from Apple's libm (`model_lod/apple_arm64_sincos.bin`, made by `make_apple_sincos.cpp`). After building, the runtime's store reader checks the file before it is published.
-
-The built `.wasm` hashes are pinned in `model_lod/pins.json`. If a toolchain update changes them, build with `python3 model_lod/build_wasm.py --unpinned`, then confirm that its `zelda.lod` matches the output of `python3 -I Tools/3ds/model_lod.py --disc zelda.twilight --out <new folder>` from DuskLight byte for byte before you update the pins.
+Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`. The artwork that is not in those packages, `ui/art/zeldatp-logo.png` and `ui/art/zeldatp-art.jpg`, belongs to its owners and is not in this repository; put your own there.
 
 RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/tag/v1.4.4). Its license notices are in `third_party/nodtool/` and in each desktop package. Credits for the cartridge engines are included with the bundled backends.
+
+## Twilight Princess 3D engine
+
+`engines/zeldatp/` is the game's own converter, vendored byte-identical, with its origin and the SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. `ports.json` lists the targets that include it.
 
 ## Development
 

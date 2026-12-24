@@ -1,5 +1,12 @@
 # Version history
 
+## [v2.0](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.0)
+
+- New port: Twilight Princess 3D, the new name of DuskLight from v1.0 on. It makes `data.twilight`, one file with everything already prepared for the 3DS, from your ISO or RVZ. For now it needs a Mac with Apple silicon.
+- With the European disc the game has five languages: English, German, French, Spanish and Italian. The USA disc is in English only.
+- A Twilight Princess 3D conversion that was stopped goes on from where it was, and the computer stays awake until it ends.
+- DuskLight is no longer a port of the converter. For Beta 01 to 03, use [v1.6](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.6) and choose **Not now** when it offers the update.
+
 ## [v1.6](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.6)
 
 - Super Mario 64 DS makes `data.sm64ds` for Super Mario 64 3DS v1.0, with each level's preload. Files from 1.5 or earlier do not work with v1.0; make it again.

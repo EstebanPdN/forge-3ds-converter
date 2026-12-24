@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 
-from twilight_pack import CHUNK, disc_layout, exact, identity, publish, require
+from disc_tools import CHUNK, disc_layout, exact, identity, publish, require
 
 HEADER = struct.Struct('<8sIIQII8x')
 ENTRY = struct.Struct('<IIQII')
