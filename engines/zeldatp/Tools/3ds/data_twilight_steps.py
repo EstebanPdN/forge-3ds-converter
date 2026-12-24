@@ -4,6 +4,7 @@ A step returns its result and the files it wrote; serve() adds the files it read
 Anything that changes what a step makes must be one of its arguments or a file:
 the receipts know nothing else (data_twilight.py).
 """
+import functools
 import hashlib
 import json
 import multiprocessing
@@ -62,14 +63,47 @@ def end_with_this_process():
     return end
 
 
-def replace(fresh, path):
-    """os.replace(). On Windows a virus scanner may hold a new file for a moment."""
-    for wait in (.1, .2, .5, 1, 2, 5) if WINDOWS else ():
+def patient(do, *arguments):
+    """do(*arguments). On Windows nobody opens, renames or removes a file while another
+    process, or a virus scanner, has it for itself, which is a moment: it is tried again."""
+    for wait in (.01, .1, .2, .5, 1, 2, 5) if WINDOWS else ():
         try:
-            return os.replace(fresh, path)
+            return do(*arguments)
         except PermissionError:
             time.sleep(wait)
-    os.replace(fresh, path)
+    return do(*arguments)
+
+
+def replace(fresh, path):
+    patient(os.replace, fresh, path)
+
+
+def shared(path, data):
+    """Writes a file, whole or not at all, that another process may write at the same
+    time, with the same in it: the first one stays."""
+    fresh = path.with_name(f'{path.name}.{os.getpid()}.part')
+    fresh.write_bytes(data)
+    try:
+        # Neither takes the place of a file. A link leaves for a moment two names of one
+        # file, and on Windows the other process could not read it while one is removed.
+        patient(os.rename if WINDOWS else os.link, fresh, path)
+    except FileExistsError:
+        if patient(path.read_bytes) != data:
+            raise RuntimeError(f'Different existing bank at {path}')
+    finally:
+        patient(lambda: fresh.unlink(missing_ok=True))
+
+
+def empty(folder):
+    """An empty folder, whatever was in it. On Windows what is removed may stay for a moment."""
+    for wait in (.1, .2, .5, 1, 2, 5) if WINDOWS else ():
+        shutil.rmtree(folder, ignore_errors=True)
+        try:
+            return folder.mkdir()
+        except OSError:
+            time.sleep(wait)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
 
 
 def sum_of(value):
@@ -87,6 +121,8 @@ def start(work, iso, jobs, tools=None):
     global WORK, ISO, JOBS, SEEN, TOOLS
     WORK, ISO, JOBS, SEEN, TOOLS = Path(work), Path(iso), jobs, set(), tools and Path(tools)
     tempfile.tempdir = str(WORK / 'tmp')
+    if WINDOWS:  # what cannot be removed yet goes with the folder at the end
+        tempfile.TemporaryDirectory = functools.partial(tempfile.TemporaryDirectory, ignore_cleanup_errors=True)
     os.environ['CC_PRINT_HEADERS'] = '1'
     os.environ['CC_PRINT_HEADERS_FILE'] = str(headers())
 
@@ -249,7 +285,7 @@ def levels(name, banks):
             rows |= maker.run(program(WORK / 'tools', 'mesh_levels'), WORK / 'bare', lines)
     made = []
     for key, (*_, total) in banks.items():
-        bare = (WORK / 'bare' / (key + '.dna')).read_bytes()
+        bare = patient((WORK / 'bare' / (key + '.dna')).read_bytes)
         # It may be another folder's, where somebody else is at work.
         if hashlib.sha256(bare).hexdigest() != total:
             raise RuntimeError('a bank changed while its lists were made; run it again')
@@ -287,7 +323,7 @@ def models(report, banks):
     """The ready models of the banks in `packs`, which `report` lists; `banks` is their sum."""
     from cook_models import cook
     output, packs = WORK / 'models', WORK / 'packs'
-    shutil.rmtree(output, ignore_errors=True)
+    empty(output)
     result = cook(packs, ISO, [report], output, JOBS, program(WORK / 'tools', 'cook_models'))
     # The banks may be another folder's, where somebody else is at work.
     if sum_of({path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in packs.iterdir()}) != banks:

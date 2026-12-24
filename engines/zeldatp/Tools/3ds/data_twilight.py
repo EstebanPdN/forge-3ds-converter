@@ -206,7 +206,7 @@ class Receipts:
             if path.is_dir():
                 self.sums[name] = sum_of(sorted(n for n in os.listdir(path) if n not in ('__pycache__', '.DS_Store')))
             elif path.exists():
-                with path.open('rb') as file:
+                with steps.patient(path.open, 'rb') as file:
                     self.sums[name] = hashlib.file_digest(file, 'sha256').hexdigest()
             else:
                 self.sums[name] = None
@@ -363,7 +363,7 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
         known = {name for receipt in done if receipt for name in receipt['wrote']}
         for path in (work / folder).iterdir():
             if receipts.name(path) not in known:
-                path.unlink()
+                steps.patient(path.unlink)
                 receipts.forget(path)
     beside = lambda: (receipts.current('archive' + name, 'archive', [name]) for name in taken)  # for a run without --banks
     archives = sorted((name for name in files if name.lower().endswith('.arc') and name not in taken),
@@ -396,8 +396,7 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
 
         def link(done):
             if not all(done.values()):
-                shutil.rmtree(work / folder, ignore_errors=True)
-                (work / folder).mkdir()
+                steps.empty(work / folder)
                 for key, path in packs.items():
                     place(work / folder / (key + '.dna'), path)
                 receipts.forget(work / folder)
@@ -492,8 +491,7 @@ def run(args):
             only_one(lock)
         except OSError:
             stop(f'another conversion is using {work}')
-        shutil.rmtree(work / 'tmp', ignore_errors=True)
-        (work / 'tmp').mkdir()
+        steps.empty(work / 'tmp')
         # A .pyc answers for its source by date and length alone; this run compiles its own.
         os.environ['PYTHONPYCACHEPREFIX'] = str(work / 'tmp/pycache')
         output = args.output.resolve()

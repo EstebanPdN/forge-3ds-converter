@@ -5,6 +5,7 @@ Tools/3ds/test_data_twilight.py of the game's repository."""
 import gzip
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import platform
@@ -31,6 +32,19 @@ def backend_in(folder):
     return backend
 
 
+def write_together(folder, together, failures):
+    """What each of the conversion's processes does with a model that several archives have."""
+    sys.path.insert(0, str(ENGINE / 'Tools/3ds'))
+    from data_twilight_steps import shared
+    for n in range(100):
+        together.wait()
+        try:
+            shared(Path(folder) / f'{n}.dna', bytes([n]) * 200_000)
+        except Exception as error:
+            failures.put(repr(error))
+    failures.put(None)
+
+
 def run(backend, source, output, work):
     done = subprocess.run([sys.executable, '-IB', backend / 'cartridge.py', 'zeldatp', source, output, '--progress-json'],
                           env={**os.environ, 'FORGE_WORK': str(work)}, capture_output=True, text=True)
@@ -50,6 +64,23 @@ class Engine(unittest.TestCase):
         programs = {folder.name: sorted(path.stem for path in folder.iterdir()) for folder in (ENGINE / 'programs').iterdir()}
         self.assertEqual(programs.keys(), targets.keys())
         self.assertEqual(len(set(map(tuple, programs.values()))), 1, programs)
+
+
+class SharedFiles(unittest.TestCase):
+    def test_processes_write_the_same_file_at_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            together, failures = multiprocessing.Barrier(6), multiprocessing.Queue()
+            writers = [multiprocessing.Process(target=write_together, args=(folder, together, failures)) for _ in range(6)]
+            for writer in writers:
+                writer.start()
+            found = []
+            for _ in writers:
+                while failure := failures.get(timeout=120):
+                    found.append(failure)
+            for writer in writers:
+                writer.join()
+            self.assertEqual(found, [])
+            self.assertEqual({path.name: path.read_bytes() for path in Path(folder).iterdir()}, {f'{n}.dna': bytes([n]) * 200_000 for n in range(100)})
 
 
 @unittest.skipUnless(TARGET, 'no package is for this computer')

@@ -1,5 +1,9 @@
 # Version history
 
+## [v2.1.1](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.1.1)
+
+- Fixed on Windows: a Twilight Princess 3D conversion could stop with "Permission denied". If it happened to you, start it again with this version.
+
 ## [v2.1](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.1)
 
 - Twilight Princess 3D can now be converted on Windows, Linux and Intel Macs too. In 2.0 only the package for Apple silicon showed it.
