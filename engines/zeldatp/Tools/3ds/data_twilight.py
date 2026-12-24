@@ -136,9 +136,9 @@ def missing(codec, lz4):
 
 
 # For the desktop app (--progress-json): where each phase begins, in percent of the whole run, and what the person reads.
-PHASES = {'programs and small banks': (2, 5, 'Preparing pictures'), 'model banks': (7, 39, 'Converting the models'),
-          'banks read back': (46, 2, 'Checking the models'), 'detail levels': (48, 42, 'Preparing distant models'),
-          'ready models': (90, 2, 'Preparing the models for the console'), 'data.twilight': (92, 7, 'Writing and checking data.twilight')}
+PHASES = {'programs': (2, 1, 'Preparing the conversion'), 'banks': (3, 47, 'Converting the models'),
+          'banks read back': (50, 5, 'Checking the models'), 'detail levels': (55, 32, 'Preparing distant models'),
+          'ready models': (87, 3, 'Preparing the models for the console'), 'data.twilight': (90, 9, 'Writing and checking data.twilight')}
 
 
 def tell(event, **what):
@@ -181,17 +181,19 @@ class Receipts:
     def __init__(self, work, iso, jobs, common, tools=None):
         self.work, self.iso, self.jobs, self.common, self.tools = work, iso, jobs, common, tools
         self.started = time.time_ns()
-        self.sums = {}
+        # The names of paths, the sums of files, the paths outside the work folder and the tables in `reads`.
+        self.names, self.sums, self.outside, self.written = {}, {}, set(), set()
         for name in ('receipts', 'reads', 'banks', 'levels', 'tools'):
             (work / name).mkdir(exist_ok=True)
 
     # Files of the converter go by their place in its tree and results by
     # theirs in the work folder, so neither has to stay where it was.
     def name(self, path):
-        for prefix, folder in (('work:', self.work), ('tree:', ROOT)):
-            if Path(path).is_relative_to(folder):
-                return prefix + str(Path(path).relative_to(folder))
-        return str(path)
+        path = str(path)
+        if path not in self.names:
+            self.names[path] = next((prefix + str(Path(path).relative_to(folder)) for prefix, folder in (('work:', self.work), ('tree:', ROOT))
+                                     if Path(path).is_relative_to(folder)), path)
+        return self.names[path]
 
     def path(self, name):
         for prefix, folder in (('work:', self.work), ('tree:', ROOT)):
@@ -239,11 +241,17 @@ class Receipts:
             return None
         return receipt
 
-    def keep(self, step, function, arguments, result, read, wrote):
-        for path in read:
-            # A step may have read one version and the sum be another's.
-            if not Path(path).is_relative_to(self.work) and os.path.exists(path) and os.stat(path).st_ctime_ns > self.started:
+    def unchanged(self, paths):
+        for path in paths:
+            if os.path.exists(path) and os.stat(path).st_ctime_ns > self.started:
                 stop(f'{path} changed while the conversion ran; run it again')
+
+    def keep(self, step, function, arguments, result, read, wrote):
+        # A step may have read one version and the sum be another's: looked at before the first
+        # sum of a file and after the last step. What changes between has the old sum in its receipts.
+        fresh = {path for path in read if path not in self.outside and not self.name(path).startswith('work:')}
+        self.unchanged(fresh)
+        self.outside |= fresh
         for path in wrote:
             self.forget(path)
         read = {name: self.sum(name) for name in map(self.name, read)}
@@ -251,7 +259,9 @@ class Receipts:
         if None in wrote.values():
             stop(f'{step}: a file it wrote is gone; run it again')
         receipt = dict(given=self.given(function, arguments), read=sum_of(read), wrote=wrote, result=result)
-        steps.whole(self.work / 'reads' / (receipt['read'] + '.json'), json.dumps(read, indent=0).encode())
+        if receipt['read'] not in self.written: # many steps read the same files
+            steps.whole(self.work / 'reads' / (receipt['read'] + '.json'), json.dumps(read, indent=0).encode())
+            self.written.add(receipt['read'])
         steps.whole(self.file(step), json.dumps(receipt).encode())
         return receipt
 
@@ -264,10 +274,10 @@ class Receipts:
         far.close()
         return pipe
 
-    def run(self, label, wanted, *, alone=False, before=None, sizes=None):
+    def run(self, label, wanted, *, alone=(), before=None, sizes=None):
         """The receipts of `wanted`, {step: (function, *arguments)}: those that hold,
-        and new ones for the others. alone: a process for each step, so that its receipt
-        names no file of another's. sizes: how long each step takes beside the others."""
+        and new ones for the others. alone: the steps, or True for all, that have a process of
+        their own, so that their receipts name no file of another's. sizes: how long each step takes beside the others."""
         begin = time.time()
         self.tables = {}  # the phase before may have written what these steps read
         done = {step: self.current(step, function, arguments) for step, (function, *arguments) in wanted.items()}
@@ -276,12 +286,14 @@ class Receipts:
             self.file(step).unlink(missing_ok=True)
         if before:
             before(done)
+        apart = lambda step: alone is True or step in alone
         progress = Progress(label, stale, sizes)
         waiting, idle, busy = stale[::-1], [], {}
         try:
             while waiting or busy:
                 while waiting and len(busy) < self.jobs:
-                    pipe, step = idle.pop() if idle else self.process(), waiting.pop()
+                    step = waiting.pop()
+                    pipe = idle.pop() if idle and not apart(step) else self.process()
                     try:
                         pipe.send(wanted[step])
                     except OSError:
@@ -296,7 +308,7 @@ class Receipts:
                     if error:
                         stop(f'{step}: {error}')
                     done[step] = self.keep(step, wanted[step][0], list(wanted[step][1:]), *made)
-                    if alone:
+                    if apart(step):
                         pipe.close()
                     else:
                         idle.append(pipe)
@@ -306,6 +318,7 @@ class Receipts:
             for process in multiprocessing.active_children():
                 process.terminate()
                 process.join()
+        self.unchanged(self.outside)
         kept = f', {len(done) - len(stale)} up to date' if len(stale) < len(done) else ''
         print(f'{label}: {len(stale)} made{kept}, {time.time() - begin:.0f} s', flush=True)
         return done
@@ -354,9 +367,7 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
     receipts = Receipts(work, iso, jobs, common, tools)
     taken, theirs = finished(given, files, receipts)
 
-    small = {'looks': 'looks', 'images': 'images', 'clouds': 'clouds', 'grass': 'grass'}
-    first = receipts.run('programs and small banks', {'converters': ('converters', str(codec)), 'writer': ('writer', str(lz4)),
-                                                       **{step: (step,) for step in small}}, alone=True)
+    first = receipts.run('programs', {'converters': ('converters', str(codec)), 'writer': ('writer', str(lz4))}, alone=True)
 
     def only(folder, *done):
         """A bank that no receipt answers for is an older converter's, or half of one."""
@@ -368,9 +379,12 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
     beside = lambda: (receipts.current('archive' + name, 'archive', [name]) for name in taken)  # for a run without --banks
     archives = sorted((name for name in files if name.lower().endswith('.arc') and name not in taken),
                       key=lambda name: (-files[name][1], name)) # the longest first: the last ones to finish are short
-    made = receipts.run('model banks', {'archive' + name: ('archive', name) for name in archives},
-                        before=lambda done: only('banks', *done.values(), *beside()),
-                        sizes={'archive' + name: files[name][1] for name in archives})
+    sizes = {'archive' + name: files[name][1] for name in archives}
+    # The small banks beside them: the looks of the screens take one process about as long as this share of the models.
+    small = {'looks': sum(sizes.values()) // 16, 'images': 1, 'clouds': 1, 'grass': 1}
+    made = receipts.run('banks', {**{step: (step,) for step in small}, **{'archive' + name: ('archive', name) for name in archives}},
+                        alone=small, before=lambda done: only('banks', *done.values(), *beside()), sizes=small | sizes)
+    first |= {step: made.pop(step) for step in small}
     reported = {**taken, **{name: made['archive' + name]['result'] for name in archives}}
     rows = [row for name in sorted(reported) for row in reported[name]]
     for row in rows:

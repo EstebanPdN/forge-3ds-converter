@@ -67,7 +67,7 @@ def build(target):
         base.mkdir()
         run('tar', '-xf', archive, '-C', base)
         backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
-        for name in ('disc_tools.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py'):
+        for name in ('disc_tools.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py', 'twilight_save.py'):
             shutil.copy2(SOURCE / name, backend)
         # Super Mario 64 DS: the data.sm64ds packer and native bank cook, vendored from the
         # SM64DS repository (tools/sm64ds_packer/bundle.py). Replaces the base package's copy.
@@ -109,7 +109,7 @@ def build(target):
         extension = '.tar.gz' if platform == 'linux' else '.zip'
         package = work / ('Forge-3DS-Converter-' + target + extension)
         if platform == 'linux':
-            subprocess.run(['tar','czf',package,product.name], cwd=product.parent, check=True)
+            subprocess.run(['tar','--no-xattrs','--no-mac-metadata','-czf',package,product.name], cwd=product.parent, check=True)
         else:
             run('ditto', '-c', '-k', '--keepParent', '--norsrc', product, package)
         package.replace(OUT / package.name)

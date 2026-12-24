@@ -26,7 +26,35 @@ function readableError(detail, port) {
   if (/Permission|Access is denied|read-only/i.test(detail)) return 'Check the folder’s read and write permissions.'
   if (/not found|No such file/i.test(detail)) return 'A required file could not be found.'
   if (/^\[(Errno|WinError)/.test(detail)) return 'The file could not be read or written. Check the drive and folder.'
-  return detail.slice(0, 180)
+  return detail.slice(0, 200)
+}
+
+const isSave = (port, file) => Boolean(port.save?.includes(path.extname(file).slice(1).toLowerCase()))
+
+// A save from the betas, or from the other edition of the game: twilight_save.py says where it goes.
+function convertSave(id, source) {
+  if (running || updating || !Object.hasOwn(ports, id)) return
+  if (!isSave(ports[id], source)) {
+    send({save:true, error:'Choose native-card0.bin, in 3ds/DuskLight/saves on your SD card, or a GCI file.'})
+    return
+  }
+  running = true
+  resultPath = undefined
+  const child = spawn(python, ['-IB', path.join(backend, 'twilight_save.py'), source, '--progress-json'],
+    {windowsHide:true, stdio:['ignore','pipe','pipe']})
+  let output = '', failure = ''
+  child.stdout.on('data', data => { output += data })
+  child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
+  child.once('error', error => { failure = error.message })
+  child.once('close', () => {
+    running = false
+    let event
+    try { event = JSON.parse(output) } catch { event = {message:failure || 'The save could not be converted.'} }
+    if (event.event === 'complete') {
+      resultPath = event.output
+      send({save:event, done:true})
+    } else send({save:true, error:readableError(event.message, ports[id])})
+  })
 }
 
 function convert(id, source) {
@@ -91,7 +119,16 @@ app.whenReady().then(() => {
       filters:[{name:port.system + ' game image',extensions:port.extensions}]})
     if (!choice.canceled) convert(id, choice.filePaths[0])
   })
-  ipcMain.on('drop', (_, id, file) => convert(id, file))
+  ipcMain.handle('save', async (_, id) => {
+    if (running || updating || !Object.hasOwn(ports, id) || !ports[id].save) return
+    const choice = await dialog.showOpenDialog(window,{properties:['openFile'], title:'Choose your save', buttonLabel:'Convert',
+      message:'native-card0.bin, in 3ds/DuskLight/saves on your SD card', filters:[{name:'Save data',extensions:ports[id].save}]})
+    if (!choice.canceled) convertSave(id, choice.filePaths[0])
+  })
+  ipcMain.on('drop', (_, id, file) => {
+    if (Object.hasOwn(ports, id) && isSave(ports[id], file)) convertSave(id, file)
+    else convert(id, file)
+  })
   ipcMain.on('reveal', () => { if (resultPath) shell.showItemInFolder(resultPath) })
   // Updates: checked once per launch; a failure left by the install helper is reported once.
   const failureFile = path.join(app.getPath('userData'), 'update-error.txt')

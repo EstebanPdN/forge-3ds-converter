@@ -27,6 +27,7 @@ NATIVE = ROOT / 'Source/platforms/3ds'
 sys.path.insert(0, str(HERE))
 
 WORK = ISO = JOBS = SEEN = ARCHIVES = TOOLS = None
+COUNTS = {}  # by path, whether reads() names it
 # The converter's own programs. A folder of ready ones (Tools/converter/twilight_tools.py)
 # takes the place of the compiler on a computer that has none.
 MODEL_PROGRAMS = 'decode', 'inspect', 'etc-encoder', 'mesh_levels', 'cook_models'
@@ -171,9 +172,12 @@ def reads(wrote):
     library = sysconfig.get_path('stdlib') + os.sep
     own = {str(ISO), *map(str, wrote)}
     beside = tuple(str(WORK / name) + os.sep for name in ('tmp', 'bare', 'packs'))
-    return sorted(p for p in paths if p not in own and p not in folders and not p.endswith('.pyc') and
-                  not p.startswith(beside) and not (os.path.isdir(p) and p.startswith(library)) and
-                  (os.path.isfile(p) or os.path.isdir(p) or not os.path.exists(p)))
+    paths = [p for p in paths if p not in own and p not in folders and not p.startswith(beside)]
+    for p in paths:
+        if p not in COUNTS:
+            COUNTS[p] = not p.endswith('.pyc') and not (os.path.isdir(p) and p.startswith(library)) and \
+                (os.path.isfile(p) or os.path.isdir(p) or not os.path.exists(p))
+    return sorted(p for p in paths if COUNTS[p])
 
 
 def serve(pipe, *common):

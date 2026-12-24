@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('converter', {
   ports: () => ipcRenderer.invoke('ports'),
   version: () => ipcRenderer.invoke('version'),
   choose: id => ipcRenderer.invoke('choose', id),
+  save: id => ipcRenderer.invoke('save', id),
   drop: (id, file) => ipcRenderer.send('drop', id, file ? webUtils.getPathForFile(file) : ''),
   reveal: () => ipcRenderer.send('reveal'),
   onStatus: callback => ipcRenderer.on('status', (_, update) => callback(update)),

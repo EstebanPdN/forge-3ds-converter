@@ -39,6 +39,7 @@ function openPort(id) {
   el('note').textContent = port.support
   el('choose').textContent = 'Choose ' + port.input
   el('choose').hidden = false
+  el('save').hidden = !port.save
   el('status').textContent = port.hint || 'Saved beside your input file'
   el('value').textContent = port.output
   el('bar').hidden = true
@@ -49,6 +50,20 @@ function openPort(id) {
   motion.swap(el('library'), el('detail'), 1,
     () => motion.stagger([el('zone'), el('zone').nextElementSibling], {delay:70, start:90, from:'translateY(10px)'})
   ).then(shown => { if (shown) el('choose').focus({preventScroll:true}) })
+}
+
+const listed = numbers => (numbers.length > 1 ? 'Quest logs ' : 'Quest log ') + numbers.join(' and ')
+
+function saveNote(save, port) {
+  if (!save.on_card) return 'Copy the EUR and USA folders to SD:' + port.sd + ' in place of the save that is there.'
+  return 'It is on your SD card, for the USA and the European disc.' +
+    (save.kept ? ' The save that was there is kept, with old_ before its name.' : '') + ' Put the card back and play.'
+}
+
+function saveStatus(save) {
+  if (save.lost.length) return listed(save.lost) + ' could not be recovered'
+  if (save.repaired.length) return listed(save.repaired) + ' repaired'
+  return save.players.join(', ') + ' · The original was not changed'
 }
 
 api.version().then(version => { el('edition').textContent = 'ROM CONVERTER · V' + version })
@@ -84,6 +99,7 @@ el('back').onclick = () => {
   })
   motion.stagger(el('games').children, {start:150, delay:55, from:'translateX(-12px) scale(.97)'})
 }
+el('save').onclick = () => api.save(selected)
 el('choose').onclick = () => { if (done) api.reveal(); else api.choose(selected) }
 
 // Drag-over glow: dragleave also fires between child elements, so leaving is confirmed after a short delay.
@@ -116,6 +132,7 @@ api.onStatus(event => {
   document.body.classList.toggle('busy', busy)
   el('back').disabled = busy
   el('choose').hidden = busy
+  el('save').hidden = busy || !port.save
   el('bar').hidden = !busy && !done
   el('bar').classList.toggle('live', busy)
   if (busy) {
@@ -131,9 +148,9 @@ api.onStatus(event => {
     motion.count(el('value'), event.percent)
     setBar(el('bar'), event.percent)
   } else {
-    motion.text(el('heading'), done ? 'Ready for your SD card' : 'Check your input')
-    motion.text(el('note'), done ? 'Copy ' + port.output + ' to SD:' + port.sd + ' ' + (port.extra || '') : event.error)
-    motion.text(el('status'), done ? 'Game data verified' : port.support)
+    motion.text(el('heading'), done ? event.save ? 'Your save is ready' : 'Ready for your SD card' : event.save ? 'Check your save' : 'Check your input')
+    motion.text(el('note'), done ? event.save ? saveNote(event.save, port) : 'Copy ' + port.output + ' to SD:' + port.sd + ' ' + (port.extra || '') : event.error)
+    motion.text(el('status'), done ? event.save ? saveStatus(event.save) : 'Game data verified' : event.save ? 'The save you chose was not changed' : port.support)
     if (done) motion.count(el('value'), 100)
     else el('value').textContent = ''
     el('choose').textContent = done ? 'Show in folder' : 'Choose ' + port.input

@@ -43,8 +43,8 @@ def span(data,offset,size):
     need(0<=offset<=len(data) and 0<=size<=len(data)-offset,'J3D span outside block')
     return data[offset:offset+size]
 
-def u16(data,offset):return struct.unpack('>H',span(data,offset,2))[0]
-def u32(data,offset):return struct.unpack('>I',span(data,offset,4))[0]
+def u16(data,offset):return int.from_bytes(span(data,offset,2),'big')
+def u32(data,offset):return int.from_bytes(span(data,offset,4),'big')
 
 def sections(data):
     need(32<=len(data)<=64<<20 and data[:8] in (b'J3D2bmd3',b'J3D2bdl4'),'Unsupported J3D model header')
@@ -60,7 +60,7 @@ def sections(data):
 
 class Arrays:
     def __init__(self,data):
-        self.data=data;span(data,0,64);self.formats={}
+        self.data=data;span(data,0,64);self.formats={};self.known={}
         at=u32(data,8)
         need(64<=at<=len(data)-16,'Vertex format offset outside data region')
         for _ in range(32):
@@ -104,13 +104,16 @@ class Arrays:
             if kind==4:return [(((int.from_bytes(raw,'big')>>shift)&63)<<2)|((int.from_bytes(raw,'big')>>shift)&63)>>4 for shift in [18,12,6,0]]
             return list(raw)
         components=(3 if attr==10 else 2+count if attr==9 else 1+count)
-        result=list(struct.unpack('>'+('BbHhf'[kind])*components,raw))
         scale=1 if kind==4 else 2**-(6 if attr==10 and kind==1 else 14 if attr==10 and kind==3 else fraction)
-        result=[x*scale for x in result]
-        need(all(math.isfinite(x) for x in result),'Nonfinite source attribute')
+        result=[x*scale for x in struct.unpack('>'+('BbHhf'[kind])*components,raw)]
+        need(all(map(math.isfinite,result)),'Nonfinite source attribute')
         return result+[0.]*(3-len(result) if attr==9 else 2-len(result) if attr>=13 else 0)
 
     def fetch(self,attr,index):
+        if (attr,index) not in self.known:self.known[attr,index]=self.read(attr,index)
+        return self.known[attr,index][:] # Some change their vertices.
+
+    def read(self,attr,index):
         size=self.layout(attr);offset=self.offsets.get(attr,0)
         need(offset>0 and offset in self.ends,'Missing used vertex array')
         start=offset+index*size;need(start+size<=self.ends[offset],'Vertex array index outside bounded array')
@@ -150,12 +153,16 @@ def packets(data,desc,arrays,matrixSlots,keep=()):
     """keep: attributes whose array index stays with each vertex (native_deform_map.py)."""
     need(all(dict(desc).get(attr,0)>1 for attr in keep),'Deformed attribute without an array index')
     vertices=[];indices=[];palette=[];lookup={};at=0;packetCount=0
+    size=sum(1 if attr<=8 else arrays.layout(attr) if kind==1 else kind-1 for attr,kind in desc);same={}
     while at<len(data):
         op=data[at];at+=1
         if op==0:continue
         if op&7:raise Unsupported('Nonzero source vertex format slot')
         count=u16(data,at);at+=2;triangles=topology(op,count);remap=[]
         for _ in range(count):
+            # The same bytes are the same vertex.
+            raw=data[at:at+size]
+            if raw in same:remap.append(same[raw]);at+=size;continue
             value={'position':[0,0,0],'normal':[0,0,1],'uv':[[0,0] for _ in range(3)],'color':[255]*4};selector=0;source={}
             for attr,kind in desc:
                 if attr==0:selector=span(data,at,1)[0];at+=1;continue
@@ -178,7 +185,7 @@ def packets(data,desc,arrays,matrixSlots,keep=()):
             # Equal in the file, but the game moves each array element on its own.
             if keep:value['source']=tuple(source[attr] for attr in keep);key+=struct.pack('<%dH'%len(keep),*value['source'])
             if key not in lookup:lookup[key]=len(vertices);vertices.append(value)
-            remap.append(lookup[key])
+            remap.append(lookup[key]);same[raw]=lookup[key]
         indices.extend(remap[i] for triangle in triangles for i in triangle);packetCount+=1
         # One source group may exceed one native chunk; bounded_batches splits it.
         need(len(vertices)<=1<<20 and len(indices)<=3<<20,'Native mesh chunk exceeds bounds')
@@ -228,8 +235,11 @@ def palette_batches(groups, limit=PALETTE):
         fresh = iter([m for m in matrices if m not in kept])
         before = [next(fresh) if m is None else m for m in kept]
         slots = {matrix: slot for slot, matrix in enumerate(before)}
-        lookup, points, triangles = {}, [], []
+        lookup, points, triangles, same = {}, [], [], {}
         for vertex, matrix in corners:
+            if id(vertex) in same: # one of its group, and so with the same matrix
+                triangles.append(same[id(vertex)])
+                continue
             # Equal vertices of two groups become one, by the same bytes as in
             # `packets`.
             source = vertex.get('source', ())
@@ -239,13 +249,14 @@ def palette_batches(groups, limit=PALETTE):
                 lookup[key] = len(points)
                 points.append(dict(vertex, bones=[slots[matrix],0,0,0]))
             triangles.append(lookup[key])
+            same[id(vertex)] = lookup[key]
         return first, points, triangles, before
     first, corners, matrices = None, [], {}
     for group, vertices, indices, palette in groups:
         need(len(indices) % 3 == 0, 'Incomplete native triangle')
         for start in range(0, len(indices), 3):
             triangle = [(vertices[index], palette[vertices[index]['bones'][0]]) for index in indices[start:start+3]]
-            wanted = matrices | dict.fromkeys(matrix for _, matrix in triangle)
+            wanted = matrices if all(matrix in matrices for _, matrix in triangle) else matrices | dict.fromkeys(matrix for _, matrix in triangle)
             if len(wanted) > limit:
                 yield piece(first, corners, matrices)
                 corners, wanted = [], dict.fromkeys(matrix for _, matrix in triangle)
@@ -354,13 +365,25 @@ def alpha_as_colour(data,shape,groups):
     if len({v['color'][3] for _,vertices,_,_ in groups for v in vertices})<2 or not {'INF1','MAT3'}<=sections(data).keys():return False
     return programs(data).get(shape,{}).get('alpha_as_colour',False)
 
-def convert(data,keep=(),layered=None,near=None):
+def convert(data,keep=(),layered=None,near=None,packed=True):
     """keep: attributes the game rewrites while it runs (native_deform_map.moved).
     The manifest's vertex_sources then names every vertex's element of each.
     layered: the shapes layered_shapes names, given by whom it asks itself;
     then no triangles are set apart by their alpha either.
     near: called with the finished meshes, to bring far texture places back
-    (native_far_places.near); it knows the programs and the images."""
+    (native_far_places.near); it knows the programs and the images.
+    packed: False where only the meshes and what is told of them are wanted.
+    What it returns is for reading: who asks again gets the same."""
+    from native_indirect import deriving
+    asked=bytes(data),tuple(keep),layered if layered is None else tuple(layered),deriving()
+    return finished(*asked,packed) if near is None else finish(*asked,packed,near)
+
+@lru_cache(maxsize=2)
+def finished(*asked):return finish(*asked)
+
+@lru_cache(maxsize=2)
+def shaped(data,keep,layered,deriving):
+    """The meshes of convert as they are before `near`, and what it tells of them."""
     from native_refraction_mesh import refine,bend,bent_sources
     blocks=sections(data);arrays=Arrays(blocks['VTX1']);shape=blocks['SHP1'];draw=blocks['DRW1'];bent=bent_sources(data)
     nDraw=u16(draw,8);need(nDraw>0,'No draw matrices')
@@ -422,7 +445,6 @@ def convert(data,keep=(),layered=None,near=None):
                              'source_mode':mode,'vertex_color':any(attr==11 for attr,_ in desc),
                              'palette_batch':part,'draw_matrix_palette':matrices,**({} if alpha is None else {'vertex_alpha':alpha}),**({'alpha_as_colour':True} if carried else {})})
     need(meshes,'No triangle geometry')
-    document={'schema':'dusklight-native-mesh/1','meshes':meshes}
     from native_cursor import yellow,track
     cursor=yellow(data)
     if cursor:
@@ -437,6 +459,12 @@ def convert(data,keep=(),layered=None,near=None):
     bend(data,blocks.get('TEX1'),arrays,meshes,bindings)
     from native_water import samples
     if not cursor:tracks=samples(data,blocks.get('TEX1'),meshes,bindings)
+    return meshes,arrays,tracks,{'source_blocks':list(blocks),'shape_count':nShape,'source_packets':totalPackets,'meshes':bindings,'empty_groups':empty,'draw_matrices':drawMap}
+
+def finish(data,keep,layered,deriving,pack,near=None):
+    meshes,arrays,tracks,facts=shaped(data,keep,layered,deriving)
+    # These change which vertices a mesh has, not the vertices.
+    meshes=[dict(mesh) for mesh in meshes]
     if near:near(meshes)
     if keep:
         need(not tracks,'Motion track on a deformed model')
@@ -446,10 +474,11 @@ def convert(data,keep=(),layered=None,near=None):
                 need(all(v[{9:'position',10:'normal'}[attr]]==arrays.fetch(attr,i) for attr,i in zip(keep,v['source'],strict=True)),'Deformed vertex away from its source')
         vertex_sources={mesh['id']:[v['source'] for v in mesh['vertices']] for mesh in meshes}
         for mesh in meshes:mesh['vertices']=[{k:x for k,x in v.items() if k!='source'} for v in mesh['vertices']]
-    packed=compile_pack(document,tracks=tracks)
-    manifest={'schema':'j3d-native-geometry/1','source_sha256':hashlib.sha256(data).hexdigest(),'source_blocks':list(blocks),
+    document={'schema':'dusklight-native-mesh/1','meshes':meshes}
+    packed=compile_pack(document,tracks=tracks) if pack else b''
+    manifest={'schema':'j3d-native-geometry/1','source_sha256':hashlib.sha256(data).hexdigest(),'source_blocks':facts['source_blocks'],
               'geometry_attribute_streams_complete':True,'rendering_ready':False,'materials_converted':False,'textures_converted':False,'animations_converted':False,'texgen_converted':False,
-              'shape_count':nShape,'source_packets':totalPackets,'meshes':bindings,'empty_groups':empty,'draw_matrices':drawMap,
+              **{k:v for k,v in facts.items() if k!='source_blocks'},
               'native_pack_sha256':hashlib.sha256(packed).hexdigest(),'native_pack_bytes':len(packed),
               'limits':'Geometry only. Pose bindings require native animation integration; material assignment, texgen, lighting and visual equivalence are unverified.'}
     if keep:manifest['vertex_sources']=vertex_sources

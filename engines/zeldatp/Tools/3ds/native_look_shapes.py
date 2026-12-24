@@ -14,7 +14,7 @@ turns such lines into shapes for review."""
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from native_look_bank import new_source
+from native_look_bank import clone,new_source
 
 # GX enumerations (dolphin/gx/GXEnum.h).
 CPREV,APREV,C0,A0,C1,A1,C2,A2,TEXC,TEXA,RASC,RASA,ONE,HALF,KONST,ZERO=range(16)
@@ -195,8 +195,7 @@ def window_ex(src,ramp,opaque_intensity):
     return src
 
 def copy_source(src):
-    import copy
-    return copy.deepcopy(src)
+    return clone(src)
 
 def identity_material():
     """A cleared J2D material as J2DMaterialFactory leaves one: all registers,

@@ -3,6 +3,7 @@
 from array import array
 import hashlib
 from itertools import chain
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -177,7 +178,7 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
     world_levels: {image index: (alpha reference or None, levels read, way)} from
     j3d_native_world_mips.requests; those images get the GX build's generated
     world mip levels where it would make them."""
-    images=[];rows=[];nativeBytes=32
+    images=[];rows=[];nativeBytes=32;asked=[]
     from native_cursor import yellow,prepare_mask
     cursor=yellow(data)
     from native_water import scene_copy_image
@@ -231,15 +232,20 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
         sizes=extent(metadata['width'],metadata['height'],metadata['mip_levels'],'rgb565' if metadata['source_format']==4 else 'rgba8')
         nativeBytes+=32+sum(sizes)
         need(nativeBytes<=MAX_FILE,'Converted image bank exceeds 64 MiB')
-        source=scratch/f'image-{index:04}.bti';target=scratch/f'image-{index:04}.native'
-        with source.open('xb') as file:file.write(bti)
+        with (scratch/f'image-{index:04}.bti').open('xb') as file:file.write(bti)
         request=(world_levels or {}).get(index)
         # The alpha of two images in one is another image, not what the alpha test cuts.
         if request and ('paired' in metadata or 'barrier' in metadata):request=(0,request[1],None)
         extra=[] if request is None or metadata.get('resampled') else ['-' if request[0] is None else str(request[0]),str(request[1]),*([request[2]] if request[2] else [])]
-        result=subprocess.run([str(decoder),str(source),str(target),*extra],text=True,capture_output=True,timeout=120)
-        if result.returncode:raise Unsupported(f'Offline image {index} decoder refused ({result.returncode})')
-        raw=target.read_bytes();need(len(raw)>=24,'Native compiler intermediate header')
+        # Its place in both lists, for when all are decoded.
+        asked.append((index,len(images),bti,metadata,request,extra));images.append(None);rows.append(None)
+    if asked:
+        # From their folder: its name may have what a list cannot tell.
+        (scratch/'images.list').write_text(''.join('\t'.join((f'image-{index:04}.bti',f'image-{index:04}.native',*extra))+'\n' for index,*_,extra in asked),newline='\n')
+        result=subprocess.run([os.path.abspath(decoder),'list','images.list'],cwd=scratch,text=True,capture_output=True,timeout=600)
+        if result.returncode:raise Unsupported(f"Offline image {asked[int(result.stdout or 0)][0]} decoder refused ({result.returncode})")
+    for index,place,bti,metadata,request,extra in asked:
+        raw=(scratch/f'image-{index:04}.native').read_bytes();need(len(raw)>=24,'Native compiler intermediate header')
         magic,width,height,kind,levels,size=struct.unpack('<6I',raw[:24])
         need(magic==0x31474d49 and width==metadata['width'] and height==metadata['height'] and kind<=3 and size==len(raw)-24,'Native compiler intermediate contract')
         need(levels==metadata['mip_levels'] or (extra and metadata['mip_levels']<levels<=8),'Native compiler intermediate levels')
@@ -260,9 +266,9 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
             chunks.append(native_rows(payload[cursor:cursor+size],w,h,size//(w*h)))
             cursor+=size
         payload=b''.join(chunks)
-        images.append({'id':index+1,'width':width,'height':height,'format':fmt,'levels':chunks})
-        rows.append({'id':index+1,**metadata,'native_levels':levels,'normalized_bti_sha256':hashlib.sha256(bti).hexdigest(),
-            'native_format':fmt,'native_mip_bytes':sum(sizes),'native_sha256':hashlib.sha256(payload).hexdigest()})
+        images[place]={'id':index+1,'width':width,'height':height,'format':fmt,'levels':chunks}
+        rows[place]={'id':index+1,**metadata,'native_levels':levels,'normalized_bti_sha256':hashlib.sha256(bti).hexdigest(),
+            'native_format':fmt,'native_mip_bytes':sum(sizes),'native_sha256':hashlib.sha256(payload).hexdigest()}
     packed=compile_images(images) if images else None
     return packed,{'source_sha256':hashlib.sha256(data).hexdigest(),'native_sha256':hashlib.sha256(packed).hexdigest() if packed else None,'images':rows,
         'native_image_pack_needed':bool(images),

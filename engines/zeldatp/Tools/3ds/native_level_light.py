@@ -23,6 +23,7 @@ census of the whole disc, 2026-12-22):
 
 A cutout that tests the texel's own alpha keeps its reference and its coverage.
 """
+import functools
 import hashlib
 
 from j3d_native_geometry import sections, u16, u32, unlit
@@ -136,6 +137,7 @@ def shown(states, alpha):
     return alpha/255 if kind == 1 and (source in (4, 5) or destination in (4, 5)) else 1
 
 
+@functools.lru_cache(maxsize=256)
 def raster_alpha(data, material):
     """The least alpha the vertices give a material, 0 where that is not known."""
     from j3d_material_source import Tables

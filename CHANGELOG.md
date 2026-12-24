@@ -2,6 +2,8 @@
 
 ## [v2.2](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.2)
 
+- Twilight Princess 3D converts about six times faster. On an Apple M5 Pro, the European disc takes 2 and a half minutes instead of 15.
+- New button: **Convert your save data**. It takes the save of a DuskLight beta, or a GCI file, and makes one that v1.0 reads with either disc, USA or European. v1.0 did not find a beta save made with the USA disc when it was played with the European one.
 - Fixed on Windows: a Twilight Princess 3D conversion could stop with "Permission denied". If it happened to you, start it again with this version.
 
 ## [v2.1](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.1)
