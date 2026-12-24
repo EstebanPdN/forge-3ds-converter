@@ -37,9 +37,11 @@ Check your port's installation guide for the files its particular build needs.
 
 **Still on a DuskLight beta (01 to 03)?** Make `zelda.twilight` and `zelda.lod` with [converter v1.6](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v1.6), the last version with that port, and choose **Not now** when it offers this one.
 
+**Save data.** The button **Convert your save data** makes a save of a DuskLight beta, or a GCI file, work with v1.0 and either disc. Put your SD card in the computer and choose `3ds/DuskLight/saves/native-card0.bin`: the new save goes straight to `/3ds/zeldatp/`. With a file from anywhere else you get a folder to copy there. Damaged quest logs are repaired when possible. The file you choose is never changed, and a save that is already there is kept with `old_` before its name.
+
 **Your disc decides the languages.** The European disc (`GZ2P01`) has five, English, German, French, Spanish and Italian, and the game follows the language of your console. The USA disc (`GZ2E01`) is in English only.
 
-The conversion can take from 10 minutes to more than an hour, depending on your computer. It uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
+The conversion takes from 3 to 20 minutes, depending on your computer. It uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
 
 ## Using the converter
 

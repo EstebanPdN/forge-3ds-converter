@@ -48,6 +48,21 @@ def read_fst(disc):
     return files
 
 
+def literal_runs(header):
+    """What a group of Yaz0 is made of: the literals before each of its copies, and those after the last."""
+    runs, literals = [], 0
+    for bit in range(8):
+        if header & 0x80 >> bit:
+            literals += 1
+        else:
+            runs.append(literals)
+            literals = 0
+    return tuple(runs), literals
+
+
+GROUPS = [literal_runs(header) for header in range(256)]
+
+
 def yaz0(data):
     if data[:4] != b'Yaz0':
         return data
@@ -55,26 +70,35 @@ def yaz0(data):
     out = bytearray()
     at = 16
     while len(out) < size:
-        header = data[at]
+        runs, literals = GROUPS[data[at]]
         at += 1
-        for bit in range(8):
+        for before in runs:
+            if before and len(out) < size:
+                out += data[at:at + before]
+                at += before
+                if len(out) >= size:
+                    del out[size:]
             if len(out) >= size:
                 break
-            if header & (0x80 >> bit):
-                out.append(data[at])
-                at += 1
-            else:
-                first, second = data[at], data[at + 1]
+            first, second = data[at], data[at + 1]
+            count = first >> 4
+            if count:
+                count += 2
                 at += 2
-                distance = ((first & 15) << 8 | second) + 1
-                count = first >> 4
-                if not count:
-                    count = data[at] + 0x12
-                    at += 1
-                else:
-                    count += 2
-                for _ in range(count):
-                    out.append(out[-distance])
+            else:
+                count = data[at + 2] + 0x12
+                at += 3
+            start = len(out) - ((first & 15) << 8 | second) - 1
+            if start < 0:
+                raise IndexError('Damaged Yaz0 data')
+            piece = out[start:start + count]
+            out += piece if len(piece) == count else (piece * (count // len(piece) + 1))[:count]
+        else:
+            if literals and len(out) < size:
+                out += data[at:at + literals]
+                at += literals
+                if len(out) > size:
+                    del out[size:]
     return bytes(out)
 
 

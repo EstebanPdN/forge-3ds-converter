@@ -25,11 +25,9 @@ def integer(value,low,high):
 
 def vector(value,count,bound,label='attribute'):
     if not isinstance(value,list) or len(value)!=count:raise ValueError('Native vector length')
-    result=[]
     for x in value:
-        if type(x) not in (int,float) or not math.isfinite(x) or abs(x)>bound or (x and abs(x)<2**-62):raise ValueError(f'Native {label} outside float domain: {x!r}')
-        result.append(struct.unpack('<f',struct.pack('<f',x))[0])
-    return result
+        if type(x) not in (int,float) or not -bound<=x<=bound or (x and -2**-62<x<2**-62):raise ValueError(f'Native {label} outside float domain: {x!r}')
+    return value
 
 def mesh_bytes(mesh):
     if not isinstance(mesh,dict) or set(mesh)-{'id','vertices','indices'}:raise ValueError('Unknown mesh field')

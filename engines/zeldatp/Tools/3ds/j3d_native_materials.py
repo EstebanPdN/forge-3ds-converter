@@ -6,6 +6,7 @@ source lighting/texgen/fog/animation bindings are not certified by this compiler
 """
 from fractions import Fraction as F
 from collections import deque
+from functools import lru_cache
 from itertools import permutations
 import hashlib
 from j3d_native_geometry import ALONE,Unsupported,need,vertex_alphas,vertex_colours
@@ -550,37 +551,65 @@ def schedule_buffer(expr,units,alpha=False,slots=None,outside=()):
     PREVIOUS alpha at that stage and in the buffer's alpha from the next stage
     to the last one (none when last is the stage itself).
     """
-    nodes=[];seen=set()
+    nodes=[];seen={} # Node: its number, for all this expression is made of.
     def collect(node):
         if id(node) in seen or any(node is value[0] for value in outside):return
-        seen.add(id(node))
+        seen[id(node)]=len(seen)
         if len(seen)>1024:raise Unsupported('Native expression work bound exceeded')
         if node[0]=='calc':
             for child in node[2]:collect(child)
         if node[0] in ('calc','const') or node[0]=='leaf' and node[1][0]=='parameter' or node is expr:nodes.append(node)
-    collect(expr)
+        shape.append((seen[id(node)],node[1],tuple(seen.get(id(x),-1-next((n for n,value in enumerate(outside) if x is value[0]),0)) for x in node[2]),node[3]) if node[0]=='calc' else (seen[id(node)],node))
+    shape=[];collect(expr)
+    # Models share materials, and one is tried in several ways: an answer holds for every expression of the same shape.
+    key=(tuple(shape),tuple(sorted(units.items())),alpha,None if slots is None else tuple(slots),tuple(value[1:] for value in outside))
+    if key not in SCHEDULES:
+        try:SCHEDULES[key]=search_buffer(expr,nodes,units,alpha,slots,outside)
+        except Unsupported as error:SCHEDULES[key]=str(error)
+    found=SCHEDULES[key]
+    if type(found) is str:raise Unsupported(found)
+    return [dict(item,sources=list(item['sources']),operands=[list(x) if type(x) is list else x for x in item['operands']]) for item in found]
+
+SCHEDULES={}
+
+def search_buffer(expr,nodes,units,alpha,slots,outside):
     if len(nodes)>64:raise Unsupported('Native temporary node budget exceeded')
     root=next(n for n,node in enumerate(nodes) if node is expr)
-    queue=deque([(0,-1,-1,-1,[])])
-    visited={(0,-1,-1,-1)}
-    while queue:
-        depth,previous,buffer,pending,path=queue.popleft()
-        if previous==root:return path
-        if depth==6:continue
+    def ways(depth,previous,buffer):
+        """(node, its stage) for all that this stage can compute from what is stored."""
         storage={}
         if buffer>=0:storage[id(nodes[buffer])]='buffer'
         if previous>=0:storage[id(nodes[previous])]='previous'
         for value,stage,last in outside:
             if depth==stage:storage[id(value)]=('previous','alpha')
             elif stage<depth<=last:storage[id(value)]=('buffer','alpha')
+        slot=slot_at(slots,depth);out=[]
         for index,node in enumerate(nodes):
             if node[0]=='calc':
                 fn,args,scale=node[1:]
                 if any(arg[0]=='calc' and not stored(arg,storage) for arg in args):continue
             else:fn,args,scale='replace',(node,),0
-            try:item=native_instruction(fn,args,scale,units,alpha,storage,slot_at(slots,depth))
-            except Unsupported:continue # A second distinct constant may need its own load.
-            if starved(item,depth):continue
+            where=index,slot,*(stored(arg,storage) for arg in args)
+            if where not in made:
+                try:made[where]=native_instruction(fn,args,scale,units,alpha,storage,slot)
+                except Unsupported:made[where]=None # A second distinct constant may need its own load.
+            item=made[where]
+            if item and not starved(item,depth):out.append((index,item))
+        return out
+    made={};known={}
+    queue=deque([(0,-1,-1,-1,None)])
+    visited={(0,-1,-1,-1)}
+    while queue:
+        depth,previous,buffer,pending,path=queue.popleft()
+        if previous==root:
+            sequence=[]
+            while path:path,item,update=path;sequence.append(dict(item,buffer_update=update))
+            return sequence[::-1]
+        if depth==6:continue
+        # What the other lane has or leaves free differs from stage to stage.
+        place=(depth if slots is not None or outside else min(depth,1)),previous,buffer
+        if place not in known:known[place]=ways(depth,previous,buffer)
+        for index,item in known[place]:
             for update in (False,True) if depth<4 else (False,):
                 # At the next stage the old pending value becomes visible;
                 # this stage's new store is pending for one further stage.
@@ -588,7 +617,7 @@ def schedule_buffer(expr,units,alpha=False,slots=None,outside=()):
                 if state in visited:continue
                 visited.add(state)
                 if len(visited)>20000:raise Unsupported('Native temporary search budget exceeded')
-                queue.append((*state,path+[dict(item,buffer_update=update)]))
+                queue.append((*state,(path,item,update)))
     raise Unsupported('Native temporary allocation exceeds six stages')
 
 def native_schedule(expr,units,alpha,allow_temporaries,slots=None):
@@ -1432,7 +1461,13 @@ def compile_material(material,*,allow_normalized_arithmetic=False,specialize_ini
         'native_temporary_scheduling':allow_native_temporaries,'native_buffer_latency_gpu_validated':False,
         'arithmetic':'normalized native combiners','source_integer_equivalence':False,'lighting_texgen_sampler_animation_bindings_converted':False,'rendering_ready':False}
 
-def convert(data,*,allow_normalized_arithmetic=False,specialize_initial_constants=False,preserve_color_parameters=False,allow_native_temporaries=False,allow_multipass=False):
+def convert(data,**options):
+    """(material bank, receipt) of a model; for reading: a model is converted several times and gets the same."""
+    from native_indirect import deriving
+    return converted(bytes(data),deriving(),**options)
+
+@lru_cache(maxsize=4)
+def converted(data,deriving,*,allow_normalized_arithmetic=False,specialize_initial_constants=False,preserve_color_parameters=False,allow_native_temporaries=False,allow_multipass=False):
     from native_indirect import frame_copy_images
     from native_image_pairs import Pairs
     depths=frame_copy_images(data,{b'Zbuffer'});pairs=Pairs(data)

@@ -32,11 +32,18 @@ The canonical key (C++: native/look_bank.cpp shapeKey) is, byte for byte:
 A shape that reads an unset register, konst colour or swap table, or uses an
 indirect stage, has no key (the console refuses the draw, as before)."""
 from pathlib import Path
-import copy,random,struct,sys,zlib
+import random,struct,sys,zlib
 from fractions import Fraction as F
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from j3d_native_materials import compile_material,Unsupported,APPROXIMATIONS
 from test_native_tev_lowering import template,native_eval,wire
+
+def clone(x):
+    """A copy of plain dicts, lists and values, nothing shared (copy.deepcopy's result, much sooner)."""
+    if type(x) is dict:return {k:clone(v) for k,v in x.items()}
+    if type(x) is list:return [clone(v) if type(v) in (list,dict,tuple) else v for v in x]
+    if type(x) is tuple:return tuple([clone(v) if type(v) in (list,dict,tuple) else v for v in x])
+    return x
 
 HALF=F(128,255)
 MAGIC=b'DUSKLK01'
@@ -183,7 +190,7 @@ def gx_reference(src,colors,konst,samples,primary,quantize=False):
 # ---- lowering ---------------------------------------------------------------
 RASTER={0:4,1:5}
 def material(src,colors,konst):
-    m=copy.deepcopy(template());stages=[]
+    m=clone(template());stages=[]
     for i in range(src['stageCount']):
         s=src['stages'][i];rgb=list(s['color']);alpha=list(s['alpha'])
         if s['raster']==7:

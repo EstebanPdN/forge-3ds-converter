@@ -68,7 +68,7 @@ class Reaches:
     def __init__(self,data,made=None):self.data,self.made,self.known=data,made,None
     def __call__(self,shape,channel):
         if self.known is None:
-            document,facts=self.made or geometry_convert(self.data)[::2];self.known={}
+            document,facts=self.made or geometry_convert(self.data,packed=False)[::2];self.known={}
             for mesh,group in zip(document['meshes'],facts['meshes']):
                 self.known.setdefault(group['source_shape'],[]).extend(vertex['uv'] for vertex in mesh['vertices'])
         places=[uv[channel] for uv in self.known.get(shape,())] if channel<3 else []
@@ -114,7 +114,7 @@ def assemble(data,external_images=None,*,allow_normalized_arithmetic=False,allow
     """world: {'levels': {image id: resident levels}, 'references': {image id: alpha reference},
     'room': bool, 'stage': name} from the converted images; None keeps authored levels only.
     drawn: the images whose levels an artist drew, {id: its first level is empty} (j3d_native_world_mips.drawn_sampler)."""
-    blocks=sections(data);tree=hierarchy(blocks);document,mesh_bytes,geometry=geometry_convert(data)
+    blocks=sections(data);tree=hierarchy(blocks);document,_,geometry=geometry_convert(data,packed=False)
     material_bytes,fragments=material_convert(data,allow_normalized_arithmetic=allow_normalized_arithmetic,preserve_color_parameters=True,allow_native_temporaries=True,allow_multipass=True)
     records={r['id']:r for r in fragments['records']};metadata={r['id']:r for r in fragments['materials']};sampling={};sampler_receipts=[];headers={}
     for index,bti,details in source_images(data,external_images):

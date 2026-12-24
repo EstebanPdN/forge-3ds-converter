@@ -18,7 +18,7 @@ Register values of a material may be animated at run time (BRK), signed
 ones included, so every sign variant of the registers a program reads
 before writing them is converted."""
 from pathlib import Path
-import argparse,copy,json,struct,sys,time
+import argparse,json,struct,sys,time
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from list_stage_spawns import read_fst,rarc_files,yaz0
 import native_look_bank as bank
@@ -132,7 +132,7 @@ def mat1(m):
 def programs(src):
     """The material and what the Ex panes make of it at run time."""
     yield 'material',src
-    plain=copy.deepcopy(src);plain['maySigned']=0
+    plain=bank.clone(src);plain['maySigned']=0
     for name,s in shapes.picture_ex_variants(plain):yield 'J2DPictureEx '+name,s
     for ramp in (0,1):yield f'J2DTextBoxEx ramp={ramp}',shapes.textbox_ex(plain,ramp)
     for ramp in (0,1):

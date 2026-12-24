@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from data_twilight_steps import shared
 from j3d_material_source import materials as source_materials
 from j3d_native_geometry import convert as mesh_bank
 from j3d_native_materials import convert as material_bank
@@ -228,17 +229,7 @@ def build_model(data, decoder, inspector, output, *, compact=False, external=Non
             bank.write_bytes(payload)
             inspect(inspector, data, bank, dependencies, expected)
         if output:
-            # Whole or not at all: another process may convert the same model.
-            target = output / bank.name
-            fresh = target.with_name(f'{bank.name}.{os.getpid()}.part')
-            fresh.write_bytes(payload)
-            try:
-                os.link(fresh, target)
-            except FileExistsError:
-                if target.read_bytes() != payload:
-                    raise RuntimeError('Different existing bank at ' + str(target))
-            finally:
-                fresh.unlink()
+            shared(output / bank.name, payload)  # another process may convert the same model
     return dict(status='validated', source_sha256=key, bank_key=bank_key,
                 stage_dependencies=[{'slot':i,'sha256':sha256(b).hexdigest()} for i,b in dependencies if not isinstance(b,SharedImage)],
                 share_dependencies=[{'slot':i,'share_slots':list(b.share_slots),'share_sha256':b.share_sha256.hex()} for i,b in dependencies if isinstance(b,SharedImage)], native_sha256=sha256(payload).hexdigest(),

@@ -32,7 +32,7 @@ def twilight_princess(iso, output):
     work.mkdir(parents=True, exist_ok=True)
     if min(shutil.disk_usage(folder).free for folder in (work, output.parent)) < 5e9:
         raise OSError('The conversion needs 5 GB of free space.')
-    jobs = max(1, min((os.cpu_count() or 1) - 2, memory_bytes() // 2 ** 31))
+    jobs = max(1, min((os.cpu_count() or 1) - 1, memory_bytes() // 2 ** 30))  # each needs a third of a gigabyte
     if os.name == 'nt':
         jobs = min(jobs, 60)  # Windows waits for 63 processes at most
     log = work / 'conversion.log'

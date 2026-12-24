@@ -49,6 +49,7 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
 #zone.done{border-style:solid;border-color:var(--accent);background:linear-gradient(160deg,var(--tint),#2b2c30 70%)}
 #zone.error{border-style:solid;border-color:#e06a66;background:linear-gradient(160deg,#47292b,#2b2c30 70%)}
 #note{font-size:13px;line-height:1.35;color:#eaebec;margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.choices{display:flex;justify-content:center;gap:9px}.choices .ghost{font-size:13px;padding:6px 15px}
 .action{position:relative;overflow:hidden;border:0;border-radius:8px;background:var(--accent);color:#211c17;font-size:13px;font-weight:850;padding:7px 20px;transition:transform .25s var(--spring),box-shadow .25s,background .4s}
 .action:hover{transform:translateY(-1px);box-shadow:0 6px 16px -6px var(--accent)}
 .action:active{transform:scale(.95);transition-duration:.06s}

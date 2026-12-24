@@ -82,10 +82,10 @@ def compile_profile(data,encoder,scratch,allowed_ids,expected_sha256,*,max_rgb_e
         'scope':'Stored-texel alpha exact and explicit RGB error bounds. No filtering, source material comparison, rendering, physical or performance acceptance.'}
 
 def build_encoder(root,upstream,output):
-    # Only rg_etc1.cpp/header are linked, under their embedded zlib notice.
+    # Only rg_etc1.cpp/header are compiled in (etc1_blocks.hpp), under their embedded zlib notice.
     # tex3ds application code is not copied, linked or included in the game.
-    sources=[root/'Tools/3ds/texture_lab_etc_host.cpp',upstream/'source/rg_etc1.cpp',upstream/'include/rg_etc1.h']
-    command=['clang++','-std=c++17','-O2','-DNDEBUG','-I'+str(upstream/'include'),*map(str,sources[:2]),'-o',str(output)]
+    sources=[root/'Tools/3ds/texture_lab_etc_host.cpp',root/'Tools/3ds/etc1_blocks.hpp',upstream/'source/rg_etc1.cpp',upstream/'include/rg_etc1.h']
+    command=['clang++','-std=c++17','-O3','-DNDEBUG','-I'+str(upstream/'include'),'-I'+str(upstream/'source'),str(sources[0]),'-o',str(output)]
     result=subprocess.run(command,text=True,capture_output=True,timeout=90);output.with_suffix('.build.log').write_text(result.stdout+result.stderr);result.check_returncode()
     output.with_suffix('.build.json').write_text(json.dumps({'command':command,'source_sha256':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
         'binary_sha256':hashlib.sha256(output.read_bytes()).hexdigest(),'license':'rg_etc1 zlib notice in the pinned upstream header'},indent=2)+'\n')
