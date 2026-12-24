@@ -31,7 +31,7 @@ BIAS_MIN,BIAS_MAX=-2.0,2.0
 SPRING_STAGE='F_SP104' # perf_features.hpp stagedStages[1], OrdonStage::spring
 # The hill of the golden wolves, a view that stands still. Its trees are large
 # cutouts with one level, and the copies closed the gaps between their leaves:
-# the crowns became smooth blades (step 280, console E332). It has the time to
+# the crowns became smooth blades on the console. It has the time to
 # read them as the original does.
 WOLF_STAGE='F_SP200'
 # Levels an artist drew (compile_native_texture.cpp drawnLevels) change what is
@@ -49,7 +49,7 @@ FINE={} # sha256 of the texture: fine_light's answer, a model is converted three
 # Thin lines on a model that is no room (thin_lines): how far, of 255, a texel is
 # from its copy half as large, and the bias of those images. The original has one
 # level and a picture of 448 lines; half a level early, on 240, a portal's
-# circuits were a red mist from below (step 200, console E215).
+# circuits were a red mist from below.
 SHARP_BIAS=-1.5
 # An image that is mostly empty loses little on average, however thin its lines: also those that lose this much, if it
 # is a quarter of all their light. 20 images: the signs of the light spirits, Zant, the statue of the grove, Midna's
@@ -200,8 +200,8 @@ def runs_on(bti,reference,reach):
     Beyond the edge of an image that is clamped the last texel goes on for ever.
     An artist who puts a tree in the middle of a larger card leaves that last
     texel empty. In a copy an eighth as large it holds the top of the tree too,
-    and passes: every tree of the far shore had a spike on its crown (step 280,
-    console E332). 14 images of the disc; they are read as the game has them.
+    and passes: every tree of the far shore had a spike on its crown (seen on
+    the console). 14 images of the disc; they are read as the game has them.
 
     reach(): the least and greatest place across and down the image of the
     vertices that show it, asked only when the image can do it.
@@ -227,7 +227,7 @@ def binding_use(state,binding,bti=b'',room=False,role='texel',reach=None):
     texel, and that of an average is not the average of the light. Kakariko's
     spring had two images with four levels of their own. With the copies made
     below them the product settled in the bright band, and the far water shone
-    more than twice as much as the original's (E81, step 34).
+    more than twice as much as the original's.
 
     role: how the draw shows the image's alpha (native_level_light.py).
     reach: the places of the texture coordinate its generator reads (runs_on).

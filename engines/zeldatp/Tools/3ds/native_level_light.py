@@ -3,8 +3,8 @@
 The converter makes the smaller levels of images that have one level on the disc
 (j3d_native_world_mips.py). Halving keeps the mean of a texel; it keeps what the
 picture gets from it only where the draw is a straight line of that texel. Two
-kinds of the disc's materials are not, and were seen wrong from afar (E193, step
-193, and a census of the whole disc, 2026-12-22):
+kinds of the disc's materials are not, and were seen wrong from afar (a
+census of the whole disc, 2026-12-22):
 
 - The alpha is cut after it was multiplied by something, or by a steep ramp
   ("alpha - 1/2, times four": the signs of the Palace of Twilight). Their mean,
@@ -15,7 +15,7 @@ kinds of the disc's materials are not, and were seen wrong from afar (E193, step
   through, also while the game moves it.
 - The same steep ramp, where nothing but the texel moves it. Up close a line of
   one texel is all there; in the order of `spread` a level holds it whole or not
-  at all, and the signs broke into dots (step 193, console E214). `ramp`: a texel
+  at all, and the signs broke into dots. `ramp`: a texel
   shows as much as the texels it stands for show on average.
 - Nothing shows the colour through the image's own alpha. The colour was weighted
   by it all the same, as cutouts need, and the grey images whose alpha is their

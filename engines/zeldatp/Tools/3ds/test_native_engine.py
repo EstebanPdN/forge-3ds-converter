@@ -24,11 +24,11 @@ def compile_units(command,folder,jobs=6,built=None,changed=None):
     again=[built is None or Path(unit).name==changed for unit in units]
     objects=[(folder if new else built)/f'{n}-{Path(unit).stem}.o' for n,(unit,new) in enumerate(zip(units,again))]
     def one(unit,target):
-        return subprocess.run([*flags,'-c',unit,'-o',str(target)],text=True,capture_output=True,timeout=90)
+        return subprocess.run([*flags,'-c',unit,'-o',str(target)],text=True,capture_output=True,timeout=600)
     with ThreadPoolExecutor(jobs) as pool:runs=list(pool.map(one,*zip(*((u,o) for u,o,new in zip(units,objects,again) if new))))
     failed=next((r for r in runs if r.returncode),None)
     if failed:return failed
-    linked=subprocess.run([*options,*map(str,objects),*command[-2:]],text=True,capture_output=True,timeout=90)
+    linked=subprocess.run([*options,*map(str,objects),*command[-2:]],text=True,capture_output=True,timeout=600)
     linked.stdout=''.join(r.stdout for r in runs)+linked.stdout;linked.stderr=''.join(r.stderr for r in runs)+linked.stderr
     return linked
 
@@ -259,7 +259,7 @@ def main():
         image_command=['clang++','-std=c++20','-O1','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined','-fno-omit-frame-pointer',
                        str(native/'tests/image_bank_test.cpp'),*(str(native/p) for p in ['runtime/texture_gx.cpp','runtime/pretexture_store.cpp','native/image_bank.cpp','native/image_pack.cpp']),
                        '-o',str(out/'image-bank-test')]
-        built=subprocess.run(image_command,text=True,capture_output=True,timeout=90)
+        built=subprocess.run(image_command,text=True,capture_output=True,timeout=600)
         (out/'image-bank-build.log').write_text(built.stdout+built.stderr);built.check_returncode()
         run=subprocess.run([str(out/'image-bank-test')],text=True,capture_output=True,timeout=60,
             env={**os.environ,'ASAN_OPTIONS':'halt_on_error=1:abort_on_error=1','UBSAN_OPTIONS':'halt_on_error=1:print_stacktrace=1'})

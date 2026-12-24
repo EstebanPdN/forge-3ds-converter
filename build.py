@@ -74,9 +74,10 @@ def build(target):
         shutil.rmtree(backend / 'sm64ds')
         shutil.copytree(SOURCE / 'engines/sm64ds', backend / 'sm64ds')
         ports = json.loads((SOURCE / 'ports.json').read_text())
-        # Twilight Princess 3D: the game's own converter, whose programs are made for some systems only.
-        if target in ports['zeldatp']['only']:
-            shutil.copytree(SOURCE / 'engines/zeldatp', backend / 'zeldatp')
+        # Twilight Princess 3D: the game's own converter, with its programs for this system.
+        engine = SOURCE / 'engines/zeldatp'
+        shutil.copytree(engine, backend / 'zeldatp', ignore=shutil.ignore_patterns('programs', '__pycache__'))
+        shutil.copytree(engine / 'programs' / target, backend / 'zeldatp/programs')
         (backend / 'twilight_pack.py').unlink(missing_ok=True)  # the DuskLight betas' packer, up to 1.6
         decoder = backend / ('nodtool.exe' if platform == 'win32' else 'nodtool')
         shutil.copy2(helper, decoder)
@@ -89,8 +90,7 @@ def build(target):
             old.unlink(missing_ok=True)
         for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs'):
             shutil.copy2(SOURCE / entry, ui)
-        ports = {name: port for name, port in ports.items() if target in port.pop('only', [target])}
-        (ui / 'ports.json').write_text(json.dumps(ports, indent=2))
+        shutil.copy2(SOURCE / 'ports.json', ui)
         for port in ports.values():
             for picture in (port['logo'], port['art']):
                 if not (ui / 'ui' / picture).is_file():

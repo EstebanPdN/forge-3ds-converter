@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The native image bank, native/images.dni (Mac only, private data).
+"""The native image bank, native/images.dni (runs on the Mac, reads your own game data).
 
 Builds the host converter (image_bank_build.cpp, which links the runtime's
 disc and archive readers and the old GX texture decoder, so the stored texels

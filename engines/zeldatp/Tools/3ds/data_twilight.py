@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes data.twilight, the one file the game reads from the SD card, from the
-player's own disc image (Mac only, private data; runtime/DATA_FILE_FORMAT.md).
+player's own disc image (private data; runtime/DATA_FILE_FORMAT.md).
 
   python3 -I Tools/3ds/data_twilight.py --iso game.iso --output data.twilight [--work DIR] [--jobs N]
 
@@ -19,7 +19,6 @@ name are converted as always, and so are the five small banks.
 """
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import multiprocessing
@@ -52,6 +51,16 @@ PACKED = {b'RVZ\1': 'an RVZ', b'WIA\1': 'a WIA', b'\1\xc0\x0b\xb1': 'a GCZ', b'C
 # image's SHA-1 is the one published for the disc, 75edd3ddff41f125d1b4ce1a40378f1b565519e7.
 ORIGINAL = {'GZ2E01': ('490ef919f413e00daedb4711777c3be05ef9afc12c7acca7675c721c9393c814',
                        'dce8f8676179d21e2a98f20c9dd36e16efee98e94cec6d3858e6ed5147e6aa93')}
+
+
+def only_one(lock):
+    """Holds the open file `lock` for this run; OSError: another one has it. It ends with the process."""
+    if steps.WINDOWS:
+        import msvcrt
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def disc_contents(disc, head, files):
@@ -115,7 +124,7 @@ def open_disc(iso, any_contents):
 
 
 def missing(codec, lz4):
-    """What the converter's own programs are made with and is not on this Mac, and how to get it."""
+    """What the converter's own programs are made with and is not on this computer, and how to get it."""
     sdk = Path(os.environ.get('DEVKITPRO', Path.home() / 'devkitpro'))
     for there, how in ((shutil.which('clang++'), 'clang++ is missing: xcode-select --install'),
                        ((sdk / 'libctru/include/3ds.h').is_file(), f'no libctru in {sdk}: install 3ds-dev of devkitPro, or say where it is with DEVKITPRO'),
@@ -338,7 +347,7 @@ def finished(given, files, receipts):
 def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, given, tools=None):
     files, contents = open_disc(iso, any_contents)
     if tools:
-        compiler = {name: hashlib.sha256((tools / name).read_bytes()).hexdigest() for name in steps.READY}
+        compiler = {name: hashlib.sha256(steps.program(tools, name).read_bytes()).hexdigest() for name in steps.READY}
     else:
         compiler = subprocess.run(['clang++', '--version'], capture_output=True, text=True, check=True).stdout
     common = dict(disc=contents, python=sys.version, compiler=compiler, devkitpro=os.environ.get('DEVKITPRO'))
@@ -377,12 +386,20 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
 
     def gather(folder, packs):
         """For steps that are to be made: these banks in one folder, as links, for some may lie in another."""
+        def place(new, path):
+            if not steps.WINDOWS:
+                return new.symlink_to(path)
+            try:  # Windows keeps symbolic links for administrators
+                os.link(path, new)
+            except OSError:
+                shutil.copyfile(path, new)
+
         def link(done):
             if not all(done.values()):
                 shutil.rmtree(work / folder, ignore_errors=True)
                 (work / folder).mkdir()
                 for key, path in packs.items():
-                    (work / folder / (key + '.dna')).symlink_to(path)
+                    place(work / folder / (key + '.dna'), path)
                 receipts.forget(work / folder)
         return link
     sums = lambda packs: {key: receipts.sum(receipts.name(path)) for key, path in packs.items()}
@@ -464,7 +481,7 @@ def run(args):
         stop(f'no disc image {args.iso}')
     if not args.output.parent.is_dir() or args.output.resolve() == args.iso.resolve():
         stop(f'cannot write {args.output}')
-    if args.tools and (gone := [name for name in steps.READY if not (args.tools / name).is_file()]):
+    if args.tools and (gone := [name for name in steps.READY if not steps.program(args.tools, name).is_file()]):
         stop(f'{args.tools} lacks {gone[0]}')
     if not args.tools and (why := missing(args.etc_codec, args.lz4)):
         stop(why)
@@ -472,7 +489,7 @@ def run(args):
     work.mkdir(parents=True, exist_ok=True)
     with (work / 'lock').open('w') as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            only_one(lock)
         except OSError:
             stop(f'another conversion is using {work}')
         shutil.rmtree(work / 'tmp', ignore_errors=True)

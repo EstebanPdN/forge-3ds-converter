@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ready models from .dna packs (Mac only, private data).
+"""Ready models from .dna packs (runs on the Mac, reads your own game data).
 
 Runs the game's own loader over every pack and writes what it leaves
 (Source/platforms/3ds/native/COOKED_MODEL_FORMAT.md): KEY.cpu and KEY.gpu,

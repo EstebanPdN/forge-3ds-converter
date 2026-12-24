@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds the level map to .dna packs (Mac only, private data): lists of fewer
+"""Adds the level map to .dna packs (runs on the Mac, reads your own game data): lists of fewer
 triangles over the vertices a model has, for when it is small
 (Source/platforms/3ds/native/LEVEL_MAP_FORMAT.md).
 

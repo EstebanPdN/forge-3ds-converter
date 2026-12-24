@@ -138,7 +138,7 @@ def decoded(bti,decoder,scratch,name):
     """One-level image as the decoder's tiled ABGR bytes."""
     source,target=scratch/f'{name}.bti',scratch/f'{name}.native'
     with source.open('xb') as file:file.write(bti)
-    result=subprocess.run([str(decoder),str(source),str(target)],text=True,capture_output=True,timeout=15)
+    result=subprocess.run([str(decoder),str(source),str(target)],text=True,capture_output=True,timeout=120)
     if result.returncode:raise Unsupported(f'Offline {name} decoder refused ({result.returncode})')
     raw=target.read_bytes();magic,width,height,kind,levels,size=struct.unpack('<6I',raw[:24])
     need(magic==0x31474d49 and (width,height,levels)==(u16(bti,2),u16(bti,4),1) and size==len(raw)-24,'Native compiler intermediate contract')
@@ -237,7 +237,7 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
         # The alpha of two images in one is another image, not what the alpha test cuts.
         if request and ('paired' in metadata or 'barrier' in metadata):request=(0,request[1],None)
         extra=[] if request is None or metadata.get('resampled') else ['-' if request[0] is None else str(request[0]),str(request[1]),*([request[2]] if request[2] else [])]
-        result=subprocess.run([str(decoder),str(source),str(target),*extra],text=True,capture_output=True,timeout=15)
+        result=subprocess.run([str(decoder),str(source),str(target),*extra],text=True,capture_output=True,timeout=120)
         if result.returncode:raise Unsupported(f'Offline image {index} decoder refused ({result.returncode})')
         raw=target.read_bytes();need(len(raw)>=24,'Native compiler intermediate header')
         magic,width,height,kind,levels,size=struct.unpack('<6I',raw[:24])

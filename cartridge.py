@@ -12,6 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from disc_tools import emit, publish
 
 
+def memory_bytes():
+    if os.name != 'nt':
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    import ctypes
+    state = (ctypes.c_uint64 * 8)()  # MEMORYSTATUSEX: its own length first, then the memory of the computer
+    state[0] = ctypes.sizeof(state)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(state)
+    return state[1] or 2 ** 33
+
+
 def twilight_princess(iso, output):
     """Twilight Princess 3D's data.twilight, by the game's own converter in a process of its own.
 
@@ -22,14 +32,15 @@ def twilight_princess(iso, output):
     work.mkdir(parents=True, exist_ok=True)
     if min(shutil.disk_usage(folder).free for folder in (work, output.parent)) < 5e9:
         raise OSError('The conversion needs 5 GB of free space.')
-    memory = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
-    jobs = max(1, min(os.cpu_count() - 2, memory // 2 ** 31))
+    jobs = max(1, min((os.cpu_count() or 1) - 2, memory_bytes() // 2 ** 31))
+    if os.name == 'nt':
+        jobs = min(jobs, 60)  # Windows waits for 63 processes at most
     log = work / 'conversion.log'
     reason = None
-    with log.open('w') as errors, subprocess.Popen(
-            [sys.executable, '-IB', engine / 'Tools/3ds/data_twilight.py', '--iso', iso, '--output', output, '--work', work,
+    with log.open('w', encoding='utf-8') as errors, subprocess.Popen(
+            [sys.executable, '-IB', '-X', 'utf8', engine / 'Tools/3ds/data_twilight.py', '--iso', iso, '--output', output, '--work', work,
              '--tools', engine / 'programs', '--jobs', str(jobs), '--progress-json'],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True) as child:
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding='utf-8') as child:
         for line in child.stdout:
             if not line.startswith('{'):  # its programs' own summaries, between the events
                 errors.write(line)
