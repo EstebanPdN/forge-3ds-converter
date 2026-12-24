@@ -1,9 +1,9 @@
 {
-  "dusklight": {
-    "name": "DuskLight", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
-    "support": "Twilight Princess · USA or PAL, revision 0",
-    "output": "zelda.twilight", "companion": "zelda.lod", "sd": "/3ds/DuskLight/",
-    "logo": "logo.png", "art": "art/dusklight-art.jpg"
+  "zeldatp": {
+    "name": "Twilight Princess 3D", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
+    "support": "USA disc: English. European disc: English, German, French, Spanish and Italian. Revision 0 of either.",
+    "output": "data.twilight", "sd": "/3ds/zeldatp/", "hint": "This takes 10 to 40 minutes · Saved beside your disc image",
+    "logo": "art/zeldatp-logo.png", "art": "art/zeldatp-art.jpg", "only": ["mac-arm64"]
   },
   "worms": {
     "name": "Worms 3D", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],

@@ -39,8 +39,8 @@ function openPort(id) {
   el('note').textContent = port.support
   el('choose').textContent = 'Choose ' + port.input
   el('choose').hidden = false
-  el('status').textContent = 'Saved beside your input file'
-  el('value').textContent = port.output + (port.companion ? ' + ' + port.companion : '')
+  el('status').textContent = port.hint || 'Saved beside your input file'
+  el('value').textContent = port.output
   el('bar').hidden = true
   el('bar').classList.remove('live', 'complete')
   setBar(el('bar'), 0)
@@ -70,7 +70,7 @@ api.ports().then(data => {
     el('games').append(tile)
   }
   document.body.dataset.port = ''
-  preview('dusklight')
+  preview(Object.keys(ports)[0])
   motion.stagger(el('games').children, {start:180, delay:75})
 })
 
@@ -106,14 +106,6 @@ for (const type of ['dragenter','dragover','dragleave','drop']) {
   })
 }
 
-// DuskLight also gets zelda.lod; without it the game still runs, drawing every model whole.
-function doneNote(port, event) {
-  const files = event.lod ? port.output + ' and ' + port.companion : port.output
-  const note = 'Copy ' + files + ' to SD:' + port.sd + ' ' + (port.extra || '')
-  return event.lodError ? note.trim() + '. zelda.lod could not be made: ' + event.lodError.slice(0, 120).replace(/\.$/, '') +
-    '. The game runs without it at full model detail.' : note
-}
-
 api.onStatus(event => {
   if (!selected) return
   if (event.closing) { motion.text(el('note'), 'You can close this window when conversion finishes.'); return }
@@ -140,9 +132,8 @@ api.onStatus(event => {
     setBar(el('bar'), event.percent)
   } else {
     motion.text(el('heading'), done ? 'Ready for your SD card' : 'Check your input')
-    motion.text(el('note'), done ? doneNote(port, event) : event.error)
-    motion.text(el('status'), done ? (event.lodError ? 'Game data verified · zelda.lod not made' : 'Game data verified')
-      : port.support)
+    motion.text(el('note'), done ? 'Copy ' + port.output + ' to SD:' + port.sd + ' ' + (port.extra || '') : event.error)
+    motion.text(el('status'), done ? 'Game data verified' : port.support)
     if (done) motion.count(el('value'), 100)
     else el('value').textContent = ''
     el('choose').textContent = done ? 'Show in folder' : 'Choose ' + port.input
