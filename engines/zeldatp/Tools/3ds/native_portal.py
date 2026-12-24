@@ -4,7 +4,7 @@ The last material of ef_portal draws the lines of one image (its alpha) in a col
 image 32 texels wide. An indirect stage moves where the clouds are read by .7/16 texels for each step of the lines' own
 brightness, up to 5.6 texels either way, so the rim and the heart of a line take their light from different places. The
 PICA has no such read and the converter drops the move: a line read the clouds where a brightness of 128 would, and one
-side of a portal went dark where the Mac's did not (steps 200 and 203, E254).
+side of a portal went dark where the Mac's did not.
 
 Nothing but the place of the clouds moves while the game runs. So the clouds become the average, at every place, of what
 the texels of the lines read from there, each counted as much as it shows. Against the original's own equation over the

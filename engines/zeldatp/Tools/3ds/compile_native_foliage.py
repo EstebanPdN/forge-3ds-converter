@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare native vegetation from the owner's disc and the port's plant tables."""
+"""Prepare native vegetation from your disc and the port's plant tables."""
 import argparse
 import json
 import re
