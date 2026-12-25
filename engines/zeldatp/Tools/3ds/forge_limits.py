@@ -54,12 +54,18 @@ def available_memory():
     if sys.platform == 'darwin':
         # os_proc_available_memory can return zero on desktops. Use free
         # pages and reclaimable file cache as an estimate on macOS.
+        import re
         import subprocess
         try:
             stats = subprocess.check_output(['/usr/bin/vm_stat'], text=True, timeout=2)
+            # Under Rosetta the interpreter can see 4 KiB pages while
+            # vm_stat reports the host's counters in 16 KiB pages.
+            match = re.search(r'page size of (\d+) bytes', stats)
+            if not match:
+                return None
             pages = {line.split(':')[0]: int(line.split(':')[1].strip(' .'))
                      for line in stats.splitlines()[1:] if ':' in line and line.split(':')[0] in ('Pages free', 'File-backed pages')}
-            return (pages['Pages free'] + pages['File-backed pages']) * os.sysconf('SC_PAGE_SIZE') // MIB
+            return (pages['Pages free'] + pages['File-backed pages']) * int(match[1]) // MIB
         except (OSError, subprocess.SubprocessError, KeyError, ValueError):
             return None
     return None

@@ -312,6 +312,7 @@ class Receipts:
                         stop('Conversion paused. Choose the same disc image to resume.')
                     free = forge_limits.available_memory()
                     if free is not None and free < 512:
+                        print(f'{label}: {free} MiB remaining, stopping {list(busy.values())}', flush=True)
                         stop(forge_limits.LOW)
                     # Let active work drain before starting another large model.
                     capacity = limit if free is None else min(limit, max(1, len(busy) + (free - 1024) // 768))
@@ -505,11 +506,12 @@ def main():
     try:
         cpus = getattr(os, 'process_cpu_count', os.cpu_count)() or 1
         available = forge_limits.available_memory()
+        print(f'{sys.platform}, {cpus} CPUs, {available} MiB available', file=sys.stderr, flush=True)
         try:
             args.jobs = forge_limits.workers(args.jobs, cpus, available, sys.platform.startswith('linux'))
         except RuntimeError as error:
             stop(str(error))
-        print(f'{sys.platform}, {cpus} CPUs, {available} MiB available, {args.jobs} workers', file=sys.stderr, flush=True)
+        print(f'Using up to {args.jobs} workers', file=sys.stderr, flush=True)
         if args.output.exists():
             stop('the output already exists')
         tell('progress', phase='cartridge', message='Reading the disc', completed=0, total=100)

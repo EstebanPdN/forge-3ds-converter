@@ -30,6 +30,11 @@ class Budget(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Low available memory'):
             limits.workers(6, 8, 900, True)
 
+    def test_mac_under_rosetta_uses_the_page_size_from_vm_stat(self):
+        stats = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 65536.\nFile-backed pages: 131072.\n'
+        with patch.object(sys, 'platform', 'darwin'), patch.object(subprocess, 'check_output', return_value=stats):
+            self.assertEqual(limits.available_memory(), 3072)
+
     def test_linux_uses_available_memory_and_parent_limit(self):
         with tempfile.TemporaryDirectory() as folder:
             proc = Path(folder)
