@@ -41,7 +41,7 @@ Check your port's installation guide for the files its particular build needs.
 
 **Your disc decides the languages.** The European disc (`GZ2P01`) has five, English, German, French, Spanish and Italian, and the game follows the language of your console. The USA disc (`GZ2E01`) is in English only.
 
-The conversion takes from 3 to 20 minutes, depending on your computer. It uses most of the processor and needs 5 GB of free space, plus 1.4 GiB for an RVZ. If it stops halfway, start it again and it goes on from there. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
+Allow 5 GB of free space, plus 1.4 GiB for an RVZ. Version 2.3 adjusts the work to the memory available. Conversion can take longer on a busy computer. If memory runs low, close other applications before resuming. During model conversion, choose **Stop and resume later** to pause. Choose the same disc image to continue from the last verified steps. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
 
 ## Using the converter
 
@@ -50,6 +50,16 @@ The conversion takes from 3 to 20 minutes, depending on your computer. It uses m
 3. When you see **Game data verified**, click **Show in folder** and copy the output to your SD card. If an output with that name already exists, move it first.
 
 For GameCube discs, the app recognizes RVZ by its contents, even when the filename ends in `.iso`. Allow about 1.4 GiB of temporary space for the expanded disc plus space for the output. The temporary ISO is removed after conversion.
+
+## Troubleshooting Twilight Princess 3D
+
+If conversion stops, click **Show conversion.log** when available. After a restart you can also look here.
+
+- Linux — `~/.config/Forge 3DS Converter/zeldatp/conversion.log` (or under `$XDG_CONFIG_HOME`)
+- Windows — `%APPDATA%\Forge 3DS Converter\zeldatp\conversion.log`
+- macOS — `~/Library/Application Support/Forge 3DS Converter/zeldatp/conversion.log`
+
+Save a copy before trying again. The next attempt keeps one previous log in `conversion.previous.log`. Successful conversion clears the work folder. Review the log for personal paths before attaching it to a [bug report](https://github.com/EstebanPdN/forge-3ds-converter/issues). Include your operating system, converter version, RAM, disc region, image format and the last percentage you saw. Please keep game files private.
 
 ## Updates
 
@@ -72,7 +82,7 @@ RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/t
 
 ## Twilight Princess 3D engine
 
-`engines/zeldatp/` is the game's own converter, vendored byte-identical, with its origin and the SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. Its native programs for each system are in `engines/zeldatp/programs/`.
+`engines/zeldatp/` contains the game's converter with desktop-specific changes. See the origin, local changes and SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. Its native programs for each system are in `engines/zeldatp/programs/`.
 
 ## Development
 

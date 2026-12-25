@@ -1,0 +1,161 @@
+"""Regression tests for desktop resource limits and failed conversions, without game data."""
+import hashlib
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import cartridge
+import gamecube
+from test_zeldatp import ENGINE, backend_in, run, TARGET
+
+sys.path.insert(0, str(ENGINE / 'Tools/3ds'))
+import compile_native_assets as assets
+import forge_limits as limits
+import list_stage_spawns as disc
+import data_twilight as engine
+
+
+class Budget(unittest.TestCase):
+    def test_budget_and_reserve(self):
+        self.assertEqual(limits.workers(60, 64, 64000, True), 4)
+        self.assertEqual(limits.workers(60, 64, 64000, False), 6)
+        self.assertEqual(limits.workers(6, 2, 64000, True), 1)
+        self.assertEqual(limits.workers(6, 8, 2048, True), 1)
+        self.assertEqual(limits.workers(6, 8, None, True), 1)
+        with self.assertRaisesRegex(RuntimeError, 'Low available memory'):
+            limits.workers(6, 8, 900, True)
+
+    def test_linux_uses_available_memory_and_parent_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proc = Path(folder)
+            (proc / 'self').mkdir()
+            (proc / 'meminfo').write_text('MemTotal: 16384000 kB\nMemAvailable: 4194304 kB\n')
+            root = proc / 'control'
+            self.assertEqual(limits.linux_available(proc, root), 4096)
+            (proc / 'self/cgroup').write_text('0::/slice/app\n')
+            group = root / 'slice'
+            (group / 'app').mkdir(parents=True)
+            (group / 'memory.max').write_text('max')
+            (group / 'memory.high').write_text(str(3000 * limits.MIB))
+            (group / 'memory.current').write_text(str(2000 * limits.MIB))
+            (group / 'memory.stat').write_text(f'inactive_file {500 * limits.MIB}\nshmem {100 * limits.MIB}')
+            self.assertEqual(limits.linux_available(proc, root), 1400)
+
+    def test_low_memory_stops_before_starting_a_process(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(engine.Progress, 'app', True), \
+                patch.object(limits, 'available_memory', return_value=300):
+            receipts = engine.Receipts(Path(folder), None, 6, {})
+            with patch.object(receipts, 'process') as launch, self.assertRaisesRegex(SystemExit, 'Low available memory'):
+                receipts.run('detail levels', {'a': ('levels', 'a', {})})
+            launch.assert_not_called()
+
+    def test_stop_request_preserves_completed_work(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(engine.Progress, 'app', True):
+            work = Path(folder)
+            receipts = engine.Receipts(work, None, 4, {})
+            saved = work / 'banks/keep.dna'
+            saved.write_bytes(b'keep')
+            (work / 'stop.request').touch()
+            with patch.object(receipts, 'process') as launch, self.assertRaisesRegex(SystemExit, 'Conversion paused'):
+                receipts.run('detail levels', {'a': ('levels', 'a', {})})
+            launch.assert_not_called()
+            self.assertEqual(saved.read_bytes(), b'keep')
+
+    def test_too_large_archive_is_refused_before_expansion(self):
+        with self.assertRaisesRegex(ValueError, 'expanded size'):
+            disc.yaz0(b'Yaz0' + struct.pack('>I', 2 ** 31))
+
+    def test_rvz_on_linux_avoids_system_tmp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'disc.rvz'
+            head = bytearray(0x78)
+            head[0:4] = b'RVZ\x01'
+            head[0x58:0x5e] = b'GZ2P01'
+            struct.pack_into('>QQ', head, 0x24, 0x440, len(head))
+            source.write_bytes(head)
+            home = Path(folder) / 'app data'
+            def expand(args, **kwargs):
+                args[-1].write_bytes(bytes(0x440))
+                return subprocess.CompletedProcess(args, 0)
+            with patch.object(sys, 'platform', 'linux'), patch.dict(os.environ, FORGE_WORK=str(home / 'zeldatp')), \
+                    patch.object(subprocess, 'run', side_effect=expand):
+                with gamecube.gamecube_iso('zeldatp', source, lambda *a: None) as iso:
+                    self.assertEqual(iso.parent.parent.resolve(), home.resolve())
+                self.assertFalse(iso.exists())
+
+
+class ModelChecks(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.source = b'J3D2bmd3' + struct.pack('>I', 32) + bytes(20)
+        payload = bytearray(128)
+        payload[:8] = b'DUSKNA01'
+        struct.pack_into('<I', payload, 12, len(payload))
+        payload[24:56] = hashlib.sha256(self.source).digest()
+        self.digest = hashlib.sha256(payload).hexdigest()
+        self.bank = Path(folder.name) / 'file.dna'
+        self.bank.write_bytes(payload)
+
+    def inspect(self):
+        assets.inspect(Path('inspect'), self.source, self.bank, [], {'parts': 1}, self.digest)
+
+    def test_read_retry_uses_a_fresh_copy_and_checks_proof(self):
+        calls = []
+        def native(cmd, cwd, **kwargs):
+            calls.append(cwd)
+            self.assertEqual((cwd / cmd[1]).read_bytes(), self.source)
+            self.assertEqual((cwd / cmd[2]).read_bytes(), self.bank.read_bytes())
+            if len(calls) == 1:
+                return subprocess.CompletedProcess(cmd, 3)
+            self.assertEqual(cmd[2], self.bank.name)
+            return subprocess.CompletedProcess(cmd, 0, '{"parts": 2}')
+        with patch.object(subprocess, 'run', side_effect=native), patch.object(assets.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, 'disagrees'):
+                self.inspect()
+        self.assertEqual(len(set(calls)), 2)
+
+    def test_repeat_rejection_never_publishes(self):
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 3)) as native, patch.object(assets.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, '3 attempts'):
+                self.inspect()
+            self.assertEqual(native.call_count, 3)
+
+    def test_damaged_cache_is_rejected(self):
+        self.bank.write_bytes(b'partial')
+        with self.assertRaisesRegex(ValueError, 'conversion report'):
+            self.inspect()
+
+
+class Output(unittest.TestCase):
+    def test_an_output_created_during_conversion_is_preserved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder) / 'work'
+            output = Path(folder) / 'data.twilight'
+            def other_writer(engine, work, iso, staging, errors):
+                staging.write_bytes(b'new')
+                output.write_bytes(b'keep')
+            with patch.dict(os.environ, FORGE_WORK=str(work)), patch.object(cartridge, 'run_engine', other_writer):
+                with self.assertRaises(FileExistsError):
+                    cartridge.twilight_princess('fake.iso', output)
+            self.assertEqual(output.read_bytes(), b'keep')
+
+    @unittest.skipUnless(TARGET, 'no package for this system')
+    def test_error_has_a_log_and_the_previous_one_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            work = root / 'work'
+            work.mkdir()
+            (work / 'conversion.log').write_text('first')
+            source = root / 'test.iso'
+            source.write_bytes(bytes(0x440))
+            done, events = run(backend_in(root), source, root / 'data.twilight', work)
+            self.assertEqual(done.returncode, 1)
+            self.assertTrue(events[-1]['hasLog'])
+            self.assertEqual((work / 'conversion.previous.log').read_text(), 'first')
+            self.assertIn(events[-1]['message'], (work / 'conversion.log').read_text(encoding='utf-8'))

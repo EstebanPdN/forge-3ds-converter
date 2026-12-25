@@ -1,5 +1,7 @@
 The converter of Twilight Princess 3D (https://github.com/EstebanPdN/twilight-princess-3d), v1.0.
-Paths are kept relative to that repository's root and every file is byte-identical to it.
+The native binaries are unchanged. Desktop patches in Tools/3ds cover worker limits
+(forge_limits.py, data_twilight.py), model inspection (compile_native_assets.py)
+and disc bounds (list_stage_spawns.py).
 
 Tools/3ds   data_twilight.py and the modules it imports. It reads the player's own disc image and writes data.twilight.
 Source      the three files of the game that the converter reads.
@@ -13,12 +15,13 @@ sha256 of each file:
 f8cd0cf585611fd224c19af34505a8093fe865ac6b70d4eddfe67d80aaed6ff3  Source/platforms/3ds/native/cooked_model.hpp
 e01cda69bf7de3c58a85f6f127aac8e481072d6e8c607a7a464cf02a39282f7d  Source/src/d/actor/d_flower.inc
 c2d51adec8b35c8c2128a81f89ec19ef684d41a57c6b429f05d0e507494e3e57  Source/src/d/actor/d_grass.inc
-6ee09d0960d28be4d47db76b74cb976a419652f7fc62bd53fc34e4af65e69210  Tools/3ds/compile_native_assets.py
+c2e64f91b2b4c833dbbc6d403b5262acbf8166bf44f7eee34168775fe8585fef  Tools/3ds/compile_native_assets.py
 128f65407efc9698d5a11a5559b6f984088d6bdc9ea8d2cae02fed708fb48548  Tools/3ds/compile_native_clouds.py
 462593e001df21b469551b3b9cd966363ca4cf2a40261be1426f3183256b3cd5  Tools/3ds/compile_native_foliage.py
 922c4563e6e6a38c6dcd7e72ada23f92b3723822bb8777600ce7a78815d02d4e  Tools/3ds/cook_models.py
-a43c567cf739a73fb242aa36f883af719e230b45b80b3187a980329862185f07  Tools/3ds/data_twilight.py
+a64977e02ba3c09f641de350c38b15c3afa338d22bcca6bf89753af5b6f4c8ea  Tools/3ds/data_twilight.py
 c56e89573b22e066ff393274210e69f9d635c57706bf9afaa697bf16000edbd7  Tools/3ds/data_twilight_steps.py
+3afa6bf47e37dfea7a0d99b6fa013e5061b6cbad2cc597c0ecc9c409f15e14d2  Tools/3ds/forge_limits.py
 9b04bd450c23318133e8c69a41a5c43c23d453df5bd9372afeb061c910a2593f  Tools/3ds/j3d_material_source.py
 cd8539c5d43b6ddcbd7cfca15472bf3f0191193bad49503c61f17414fe7c125c  Tools/3ds/j3d_native_geometry.py
 8b5afaeb5278e6e3a282668c37c741e3f8d78b3177f228448f1e37246b948b57  Tools/3ds/j3d_native_materials.py
@@ -27,7 +30,7 @@ cd8539c5d43b6ddcbd7cfca15472bf3f0191193bad49503c61f17414fe7c125c  Tools/3ds/j3d_
 1e0af248e5b50d0653362d07baf4f8c22eff2fad81cd299c469985ce2d48c076  Tools/3ds/j3d_native_samplers.py
 8dee4d0b76bfab15a17914ce93eaec224dfb292f35d9d03febb637f38194b673  Tools/3ds/j3d_native_textures.py
 4a7e6c6b84fdc6cae650e61bccf3c547411e08ab356129214f120bfa63272623  Tools/3ds/j3d_native_world_mips.py
-fbbf41fc0a55707151c19e25e4b3f4358017527b57c52209e53b399336af89a0  Tools/3ds/list_stage_spawns.py
+36014cc1ec391f4b3dfcfe2b813ea966dfb057041a20c8e64166f93cbef12e85  Tools/3ds/list_stage_spawns.py
 5e10ab0f9a517512a07dc1fccbeeeddff7cc820cc92b7d598b9e985e22afbe6e  Tools/3ds/native_alpha_windows.py
 41beedbbc35b2ae46f6b8dd63d79d99cbaa851d4b31376f5fe2de49741513455  Tools/3ds/native_asset_pack.py
 964fea69bddf9c47bfe67f470233259aeaaae2a35d1d0408cef0ec0c462782f9  Tools/3ds/native_barrier.py

@@ -36,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import data_twilight_steps as steps
+import forge_limits
 from data_twilight_steps import sum_of
 from list_stage_spawns import read_fst
 
@@ -108,6 +109,8 @@ def open_disc(iso, any_contents):
         beyond = [path for path, (at, count) in files.items() if at + count > size]
         if beyond:
             stop(f'{iso.name} is cut short: {len(beyond)} of its {len(files)} files are not whole or not there, the first {beyond[0]}. {again}')
+        if any(count > 64 << 20 for path, (_, count) in files.items() if path.lower().endswith('.arc')):
+            stop('Unexpectedly large game archive. Check the disc image.')
         disc.seek(0)
         whole = hashlib.file_digest(disc, 'sha256').hexdigest()
         known = ORIGINAL.get(name)
@@ -152,12 +155,16 @@ class Progress:
     def __init__(self, label, steps, sizes):
         self.label, self.sizes, self.begin = label, sizes or dict.fromkeys(steps, 1), time.time()
         self.done, self.total, self.told = 0, sum(self.sizes[step] for step in steps), 0
+        self.percent = None
         self.show()
 
     def show(self):
         if self.app:
             at, width, name = PHASES[self.label]
-            tell('progress', phase='cartridge', message=name, completed=at + width * self.done // max(self.total, 1), total=100)
+            percent = at + width * self.done // max(self.total, 1)
+            if percent != self.percent:
+                self.percent = percent
+                tell('progress', phase='cartridge', message=name, completed=percent, total=100)
 
     def add(self, step):
         self.done += self.sizes[step]
@@ -289,9 +296,29 @@ class Receipts:
         apart = lambda step: alone is True or step in alone
         progress = Progress(label, stale, sizes)
         waiting, idle, busy = stale[::-1], [], {}
+        limit = self.jobs
+        linux = sys.platform.startswith('linux')
+        if Progress.app and label == 'detail levels':
+            limit = min(limit, 2 if linux else 4)
+        last_check = 0
+        last_log = 0
+        capacity = limit
         try:
             while waiting or busy:
-                while waiting and len(busy) < self.jobs:
+                now = time.monotonic()
+                if Progress.app and (not last_check or now - last_check >= 1):
+                    last_check = now
+                    if (self.work / 'stop.request').is_file():
+                        stop('Conversion paused. Choose the same disc image to resume.')
+                    free = forge_limits.available_memory()
+                    if free is not None and free < 512:
+                        stop(forge_limits.LOW)
+                    # Let active work drain before starting another large model.
+                    capacity = limit if free is None else min(limit, max(1, len(busy) + (free - 1024) // 768))
+                    if not last_log or now - last_log >= 15:
+                        last_log = now
+                        print(f'{label}: {free} MiB available, limit {limit}, running {list(busy.values())}', flush=True)
+                while waiting and len(busy) < capacity:
                     step = waiting.pop()
                     pipe = idle.pop() if idle and not apart(step) else self.process()
                     try:
@@ -299,7 +326,7 @@ class Receipts:
                     except OSError:
                         stop(f'{step}: its process ended')
                     busy[pipe] = step
-                for pipe in multiprocessing.connection.wait(busy):
+                for pipe in multiprocessing.connection.wait(busy, timeout=1):
                     step = busy.pop(pipe)
                     try:
                         error, made = pipe.recv()
@@ -476,6 +503,13 @@ def main():
         return run(args)
     Progress.app = True
     try:
+        cpus = getattr(os, 'process_cpu_count', os.cpu_count)() or 1
+        available = forge_limits.available_memory()
+        try:
+            args.jobs = forge_limits.workers(args.jobs, cpus, available, sys.platform.startswith('linux'))
+        except RuntimeError as error:
+            stop(str(error))
+        print(f'{sys.platform}, {cpus} CPUs, {available} MiB available, {args.jobs} workers', file=sys.stderr, flush=True)
         if args.output.exists():
             stop('the output already exists')
         tell('progress', phase='cartridge', message='Reading the disc', completed=0, total=100)

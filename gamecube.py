@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import sys
 
 from disc_tools import identity, require
 
@@ -27,12 +28,19 @@ def gamecube_iso(port, source, report):
         require(0x440 <= size <= 1459978240, 'Invalid GameCube RVZ disc size.')
         require(int.from_bytes(header[0x2c:0x34], 'big') == before[2], 'Incomplete RVZ file.')
         helper = Path(__file__).with_name('nodtool.exe' if os.name == 'nt' else 'nodtool')
-        with tempfile.TemporaryDirectory(prefix='forge-rvz-') as temp:
+        # Linux /tmp often lives in RAM. Keep the expanded disc on the
+        # application data volume for the duration of a long conversion.
+        folder = None
+        if sys.platform.startswith('linux'):
+            folder = Path(os.environ['FORGE_WORK']).parent if 'FORGE_WORK' in os.environ else source.parent
+            folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='forge-rvz-', dir=folder) as temp:
             require(shutil.disk_usage(temp).free >= size, 'Insufficient free space for the temporary ISO.')
             iso = Path(temp) / 'disc.iso'
             report('Expanding RVZ to a temporary ISO', 0)
             result = subprocess.run([helper, 'convert', source, iso], stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    env={**os.environ, 'RAYON_NUM_THREADS': '2'})
             require(result.returncode == 0 and iso.is_file() and iso.stat().st_size == size,
                     'RVZ conversion failed. Check the disc image and available temporary space.')
             require(identity(disc) == before and os.path.samestat(os.fstat(disc.fileno()), source.stat()),

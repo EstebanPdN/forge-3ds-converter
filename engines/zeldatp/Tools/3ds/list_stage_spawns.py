@@ -22,8 +22,12 @@ def read_fst(disc):
     disc.seek(0x424)
     offset, size = struct.unpack('>II', disc.read(8))
     disc.seek(offset)
+    if not 12 <= size <= 16 << 20:
+        raise ValueError('Invalid file table size')
     fst = disc.read(size)
     count = be32(fst, 8)
+    if not 1 <= count <= min(65536, len(fst) // 12):
+        raise ValueError('Invalid file count')
     names = fst[count * 12:]
     files = {}
 
@@ -67,6 +71,8 @@ def yaz0(data):
     if data[:4] != b'Yaz0':
         return data
     size = be32(data, 4)
+    if size > 64 << 20:
+        raise ValueError('Archive exceeds the expanded size limit')
     out = bytearray()
     at = 16
     while len(out) < size:

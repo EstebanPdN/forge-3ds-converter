@@ -7,12 +7,17 @@ const { createInterface } = require('node:readline')
 const ports = require('./ports.json')
 const updater = require('./updater.cjs')
 app.commandLine.appendSwitch('lang', 'en-US')
-let window, running = false, resultPath
+let window, running = false, resultPath, stopFile
 let updateCheck, updating = false, updateAbort, updateTask, updateStaged = false
 const backend = path.join(process.resourcesPath, 'backend')
 const python = path.join(backend, 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
-// 2.2.0 is called 2.2, as its release.
+// The resume folder and log belong to a single running instance.
+if (!app.requestSingleInstanceLock()) app.exit(0)
+app.on('second-instance', () => {
+  if (window?.isMinimized()) window.restore()
+  window?.focus()
+})
 const version = () => app.getVersion().replace(/^(\d+\.\d+)\.0$/, '$1')
 
 function send(update) {
@@ -20,6 +25,7 @@ function send(update) {
 }
 
 function readableError(detail, port) {
+  if (/^inspect\d+:/.test(detail)) return 'A converted model failed verification. Please include the log in your bug report.'
   if (/already exists|File exists|WinError (80|183)|appeared during/i.test(detail))
     return port.output + ' already exists next to the input. Move it before trying again.'
   if (/space left|disk full|WinError 112/i.test(detail)) return 'The drive is out of free space.'
@@ -71,26 +77,36 @@ function convert(id, source) {
   send({phase:'Checking the input file', percent:0, name:path.basename(source)})
   const args = [path.join(backend, 'cartridge.py'), id, source, output]
   // Twilight Princess 3D goes on from what a stopped conversion left in its work folder.
+  const work = path.join(app.getPath('userData'), 'zeldatp')
+  const log = path.join(work, 'conversion.log')
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
-    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_WORK:path.join(app.getPath('userData'), 'zeldatp')}})
+    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_WORK:work, FORGE_VERSION:version()}})
   const awake = powerSaveBlocker.start('prevent-app-suspension')
-  let failure = '', complete
+  let failure = '', complete, hasLog = false
   child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
   child.once('error', error => { failure = error.message })
   createInterface({input:child.stdout}).on('line', line => {
     let event
     try { event = JSON.parse(line) } catch { return }
     if (event.event === 'complete') { complete = event; return }
-    if (event.event === 'error') { failure = event.message; return }
-    if (event.phase === 'cartridge') send({phase:event.message, percent:event.completed})
+    if (event.event === 'error') { failure = event.message; hasLog = event.hasLog; return }
+    if (event.phase === 'cartridge') {
+      if (id === 'zeldatp' && event.completed >= 2 && event.completed < 99) stopFile = path.join(work, 'stop.request')
+      else stopFile = undefined
+      send({phase:event.message, percent:event.completed, stoppable:Boolean(stopFile)})
+    }
   })
   child.once('close', code => {
     running = false
+    stopFile = undefined
     powerSaveBlocker.stop(awake)
     if (code === 0 && complete?.output === output) {
       resultPath = output
       send({done:true, bytes:complete.bytes})
-    } else send({error:readableError(failure || 'The conversion process stopped unexpectedly.', port)})
+    } else {
+      if (id === 'zeldatp' && (hasLog || !failure) && fs.existsSync(log)) resultPath = log
+      send({error:readableError(failure || 'The conversion process stopped unexpectedly.', port), log:Boolean(resultPath)})
+    }
   })
 }
 
@@ -128,6 +144,13 @@ app.whenReady().then(() => {
   ipcMain.on('drop', (_, id, file) => {
     if (Object.hasOwn(ports, id) && isSave(ports[id], file)) convertSave(id, file)
     else convert(id, file)
+  })
+  ipcMain.handle('stop-conversion', () => {
+    if (!running || !stopFile) return false
+    try {
+      fs.writeFileSync(stopFile, '', {flag:'wx'})
+      return true
+    } catch (error) { return error.code === 'EEXIST' }
   })
   ipcMain.on('reveal', () => { if (resultPath) shell.showItemInFolder(resultPath) })
   // Updates: checked once per launch; a failure left by the install helper is reported once.

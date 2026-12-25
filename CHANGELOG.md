@@ -1,5 +1,12 @@
 # Version history
 
+## [v2.3](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.3)
+
+- Twilight Princess 3D adjusts parallel work to available memory. On Linux it gives priority to other apps, limits distant models to two workers and expands RVZ files outside the system temporary folder.
+- **Stop and resume later** lets you pause while preparing game data. Choose the same image to continue.
+- Model verification uses shorter paths and retries failed native reads with a fresh copy. If verification still fails, **Show conversion.log** locates the report with the affected model and stage.
+- If another file named `data.twilight` appears during conversion, the converter leaves it untouched.
+
 ## [v2.2](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.2)
 
 - Twilight Princess 3D converts about six times faster. On an Apple M5 Pro, the European disc takes 2 and a half minutes instead of 15.

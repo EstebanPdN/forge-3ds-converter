@@ -11,9 +11,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import time
 from tempfile import TemporaryDirectory
 
-from data_twilight_steps import shared
+from data_twilight_steps import shared, patient
 from j3d_material_source import materials as source_materials
 from j3d_native_geometry import convert as mesh_bank
 from j3d_native_materials import convert as material_bank
@@ -141,25 +143,47 @@ def dependencies_for(data, external):
             for idx,_,meta in source_images(data,external) if 'external_name' in meta]
 
 
-def inspect(inspector, data, bank, dependencies, expected):
-    """Refuses a bank that the game's own reader does not take, or reads in another way than it was made."""
-    with TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        original = work / 'source'
-        original.write_bytes(data)
-        extra=[]
-        for slot,resource in dependencies:
-            temp=work/f'dep-{slot}.bti'
-            if isinstance(resource,SharedImage):
-                temp.write_bytes(resource.share_source)
-                extra.extend([f'share:{slot}:'+','.join(map(str,resource.share_slots)),str(temp)])
+def inspect(inspector, data, bank, dependencies, expected, digest=None):
+    """Read back the original bank. A temporary read failure must never bypass validation."""
+    payload = patient(bank.read_bytes)
+    if digest and sha256(payload).hexdigest() != digest:
+        raise ValueError('Cached model differs from its conversion report')
+    if len(payload) < 128 or payload[:8] != b'DUSKNA01' or struct.unpack_from('<I', payload, 12)[0] != len(payload):
+        raise ValueError('Invalid model header or length')
+    if payload[24:56] != resolve_identity(data, dependencies):
+        raise ValueError('Model source or texture dependencies changed')
+    for delay in (0, .2, 1):
+        if delay:
+            print(f'Retrying native read of {bank.name} after {delay}s', file=sys.stderr, flush=True)
+            time.sleep(delay)
+        # Keep all input names short and relative, including shared images.
+        # A long profile path used to appear once per texture on the command line.
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / 'source').write_bytes(data)
+            extra = []
+            for slot, resource in dependencies:
+                temp = work / f'dep-{slot}.bti'
+                if isinstance(resource, SharedImage):
+                    temp.write_bytes(resource.share_source)
+                    extra.extend([f'share:{slot}:' + ','.join(map(str, resource.share_slots)), temp.name])
+                else:
+                    temp.write_bytes(resource)
+                    extra.extend([str(slot), temp.name])
+            if delay or bank.drive != work.drive:
+                # Retry in a fresh directory with the same verified bytes.
+                (work / bank.name).write_bytes(payload)
+                folder = Path('.')
             else:
-                temp.write_bytes(resource)
-                extra.extend([str(slot),str(temp)])
-        result = subprocess.run([str(inspector), str(original), str(bank), str(bank.parent), *extra],
-                                capture_output=True, text=True, timeout=20)
+                folder = Path(os.path.relpath(bank.parent, work))
+            result = subprocess.run([str(inspector.resolve()), 'source', str(folder / bank.name), str(folder), *extra],
+                                    cwd=work, capture_output=True, text=True, timeout=30)
+            if result.returncode != 3:
+                break
+            if result.stderr:
+                print(result.stderr[:500], file=sys.stderr, flush=True)
     if result.returncode in (3, 4, 5, 6, 7, 12, 13):
-        raise ValueError('Native bank rejected: ' + {3:'envelope', 4:'geometry', 5:'palette',
+        raise ValueError('Native bank rejected: ' + {3:'native reader rejected the model or its textures after 3 attempts', 4:'geometry', 5:'palette',
                          6:'material', 7:'sampler', 12:'deformation map', 13:'pattern map'}[result.returncode])
     result.check_returncode()
     proof = json.loads(result.stdout)
@@ -366,7 +390,12 @@ class Archives:
             for images, form in forms:
                 key = form.get('bank_key')
                 if key and key not in self.inspected:
-                    inspect(inspector, data, banks / (key + '.dna'), dependencies_for(data, images), form['expected'])
+                    try:
+                        inspect(inspector, data, banks / (key + '.dna'), dependencies_for(data, images),
+                                form['expected'], form['native_sha256'])
+                    except (ValueError, OSError, subprocess.SubprocessError) as error:
+                        print(f'Archive {name}, model {file}, bank {key}, provider {form.get("provider")}', file=sys.stderr, flush=True)
+                        raise RuntimeError(f'{name}/{file}: {error}') from error
                     self.inspected.add(key)
 
 

@@ -33,6 +33,7 @@ function openPort(id) {
   done = false
   preview(id)
   const port = ports[id]
+  el('show-log').hidden = true
   el('format').textContent = port.input + ' TO 3DS GAME DATA'
   el('heading').textContent = 'Drop your ' + port.input + ' here'
   el('tick').toggleAttribute('hidden', true)
@@ -99,6 +100,15 @@ el('back').onclick = () => {
   })
   motion.stagger(el('games').children, {start:150, delay:55, from:'translateX(-12px) scale(.97)'})
 }
+el('stop').onclick = async () => {
+  el('stop').disabled = true
+  el('stop').textContent = 'Stopping…'
+  if (!await api.stop() && busy) {
+    el('stop').disabled = false
+    el('stop').textContent = 'Try stopping again'
+  }
+}
+el('show-log').onclick = () => api.reveal()
 el('save').onclick = () => api.save(selected)
 el('choose').onclick = () => { if (done) api.reveal(); else api.choose(selected) }
 
@@ -126,11 +136,18 @@ api.onStatus(event => {
   if (!selected) return
   if (event.closing) { motion.text(el('note'), 'You can close this window when conversion finishes.'); return }
   const port = ports[selected]
+  const stopped = event.error?.startsWith('Conversion paused.')
+  el('show-log').hidden = stopped || !event.log
   const started = !busy
   busy = !event.error && !event.done
   done = Boolean(event.done)
   document.body.classList.toggle('busy', busy)
   el('back').disabled = busy
+  el('stop').hidden = !busy || !event.stoppable
+  if (started) {
+    el('stop').disabled = false
+    el('stop').textContent = 'Stop and resume later'
+  }
   el('choose').hidden = busy
   el('save').hidden = busy || !port.save
   el('bar').hidden = !busy && !done
@@ -148,20 +165,20 @@ api.onStatus(event => {
     motion.count(el('value'), event.percent)
     setBar(el('bar'), event.percent)
   } else {
-    motion.text(el('heading'), done ? event.save ? 'Your save is ready' : 'Ready for your SD card' : event.save ? 'Check your save' : 'Check your input')
+    motion.text(el('heading'), done ? event.save ? 'Your save is ready' : 'Ready for your SD card' : event.save ? 'Check your save' : stopped ? 'Conversion paused' : event.log ? 'Conversion stopped' : 'Check your input')
     motion.text(el('note'), done ? event.save ? saveNote(event.save, port) : 'Copy ' + port.output + ' to SD:' + port.sd + ' ' + (port.extra || '') : event.error)
-    motion.text(el('status'), done ? event.save ? saveStatus(event.save) : 'Game data verified' : event.save ? 'The save you chose was not changed' : port.support)
+    motion.text(el('status'), done ? event.save ? saveStatus(event.save) : 'Game data verified' : event.save ? 'The save you chose was not changed' : stopped ? 'Your progress has been saved.' : event.log ? 'You can share the log for help.' : port.support)
     if (done) motion.count(el('value'), 100)
     else el('value').textContent = ''
     el('choose').textContent = done ? 'Show in folder' : 'Choose ' + port.input
     setBar(el('bar'), done ? 100 : 0)
-    setZone(done ? 'done' : 'error')
+    setZone(done ? 'done' : stopped ? '' : 'error')
     el('tick').toggleAttribute('hidden', !done)
     if (done) {
       el('bar').classList.add('complete')
       motion.tick(el('tick'))
       motion.pop(el('choose'))
       motion.confetti(el('confetti'), el('zone'))
-    } else motion.shake(el('zone'))
+    } else if (!stopped) motion.shake(el('zone'))
   }
 })

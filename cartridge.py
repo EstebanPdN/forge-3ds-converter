@@ -6,53 +6,60 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 # The packaged interpreter runs in isolated mode.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from disc_tools import emit, publish
 
 
-def memory_bytes():
-    if os.name != 'nt':
-        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
-    import ctypes
-    state = (ctypes.c_uint64 * 8)()  # MEMORYSTATUSEX: its own length first, then the memory of the computer
-    state[0] = ctypes.sizeof(state)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(state)
-    return state[1] or 2 ** 33
-
-
 def twilight_princess(iso, output):
-    """Twilight Princess 3D's data.twilight, by the game's own converter in a process of its own.
-
-    What a stopped conversion had made stays in FORGE_WORK, and the next one goes on from it.
-    """
+    """Keep failed work for resume. Publish only a verified file into an empty slot."""
     engine = Path(__file__).resolve().parent / 'zeldatp'
     work = Path(os.environ['FORGE_WORK'])
     work.mkdir(parents=True, exist_ok=True)
-    if min(shutil.disk_usage(folder).free for folder in (work, output.parent)) < 5e9:
-        raise OSError('The conversion needs 5 GB of free space.')
-    jobs = max(1, min((os.cpu_count() or 1) - 1, memory_bytes() // 2 ** 30))  # each needs a third of a gigabyte
-    if os.name == 'nt':
-        jobs = min(jobs, 60)  # Windows waits for 63 processes at most
+    (work / 'stop.request').unlink(missing_ok=True)
     log = work / 'conversion.log'
+    if log.is_file():
+        log.replace(work / 'conversion.previous.log')
+    with log.open('a', encoding='utf-8', buffering=1) as errors:
+        print(f'Forge {os.environ.get("FORGE_VERSION", "development")} · {sys.platform} · {time.ctime()}', file=errors)
+        try:
+            if min(shutil.disk_usage(folder).free for folder in (work, output.parent)) < 5e9:
+                raise OSError('The conversion needs 5 GB of free space.')
+            with tempfile.TemporaryDirectory(dir=output.parent, prefix='.forge-tp-') as temp:
+                staging = Path(temp) / 'data.twilight'
+                run_engine(engine, work, iso, staging, errors)
+                publish(staging, output)
+        except Exception as error:
+            print(f'Conversion stopped: {error}', file=errors)
+            error.has_log = True
+            raise
+    shutil.rmtree(work, ignore_errors=True)
+
+
+def run_engine(engine, work, iso, output, errors):
     reason = None
-    with log.open('w', encoding='utf-8') as errors, subprocess.Popen(
+    with subprocess.Popen(
             [sys.executable, '-IB', '-X', 'utf8', engine / 'Tools/3ds/data_twilight.py', '--iso', iso, '--output', output, '--work', work,
-             '--tools', engine / 'programs', '--jobs', str(jobs), '--progress-json'],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding='utf-8') as child:
+             '--tools', engine / 'programs', '--jobs', '6', '--progress-json'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding='utf-8', errors='replace') as child:
         for line in child.stdout:
-            if not line.startswith('{'):  # its programs' own summaries, between the events
+            try:
+                event = json.loads(line) if line.startswith('{') else None
+            except json.JSONDecodeError:
+                event = None
+            if not isinstance(event, dict):
                 errors.write(line)
-                continue
-            event = json.loads(line)
-            if event['event'] == 'error':
+            elif event.get('event') == 'error':
                 reason = event['message']
-            elif event['event'] == 'progress':
+            elif event.get('event') == 'progress':
+                print(f"{time.strftime('%H:%M:%S')} {event['completed']}% {event['message']}", file=errors)
                 print(line, end='', flush=True)
     if child.returncode or not output.is_file():
-        raise RuntimeError(reason or f'The conversion stopped. The reason is at the end of {log}')
-    shutil.rmtree(work, ignore_errors=True)
+        if child.returncode == -9:
+            reason = 'The system killed the converter. Check available RAM before resuming.'
+        raise RuntimeError(reason or f'The converter stopped (exit {child.returncode}). See conversion.log for details.')
 
 
 def convert(port, source, output):
@@ -71,6 +78,8 @@ def convert(port, source, output):
         from mk64 import core
         core.convert(source, output, report)
     elif port == 'zeldatp':
+        if sys.platform.startswith('linux'):
+            os.nice(5)  # let interactive applications run first
         from gamecube import gamecube_iso
         with gamecube_iso(port, source, report) as iso:
             twilight_princess(iso, output)
@@ -101,5 +110,5 @@ if __name__ == '__main__':
     try:
         convert(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
     except Exception as error:
-        emit('error', 'error', message=str(error))
+        emit('error', 'error', message=str(error), hasLog=getattr(error, 'has_log', False))
         sys.exit(1)

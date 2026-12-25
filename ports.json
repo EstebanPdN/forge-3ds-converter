@@ -2,7 +2,7 @@
   "zeldatp": {
     "name": "Twilight Princess 3D", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
     "support": "USA disc: English. European disc: English, German, French, Spanish and Italian. Revision 0 of either.",
-    "output": "data.twilight", "sd": "/3ds/zeldatp/", "hint": "This takes 3 to 20 minutes · Saved beside your disc image",
+    "output": "data.twilight", "sd": "/3ds/zeldatp/", "hint": "Progress is saved · Output beside your disc image",
     "save": ["bin", "gci", "backup", "pending"],
     "logo": "art/zeldatp-logo.png", "art": "art/zeldatp-art.jpg"
   },
