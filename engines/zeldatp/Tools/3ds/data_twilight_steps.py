@@ -180,6 +180,10 @@ def reads(wrote):
     return sorted(p for p in paths if COUNTS[p])
 
 
+class RejectedBank(RuntimeError):
+    """The key and diagnostic travel back to the parent process for one rebuild."""
+
+
 def serve(pipe, *common):
     """A process for steps: does those that come through the pipe until it closes."""
     start(*common)
@@ -191,6 +195,9 @@ def serve(pipe, *common):
         try:
             result, wrote = globals()[step](*arguments)
             done = None, (result, reads(wrote), [str(p) for p in wrote])
+        except RejectedBank as error:
+            traceback.print_exc()
+            done = error, None
         except BaseException as error:
             traceback.print_exc()
             done = f'{type(error).__name__}: {error}', None

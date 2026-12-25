@@ -12,11 +12,15 @@ import subprocess
 import zlib
 from native_texture_pack import compile_images,extent,FORMATS,MAX_FILE
 
+class ImageIntegrityError(ValueError):
+    """The bank we just made cannot be read back unchanged."""
+
+
 def images_from_pack(data):
     if not isinstance(data,bytes) or not 32<=len(data)<=MAX_FILE:raise ValueError('Native image bank extent')
     magic,version,size,count,table,tableBytes,checksum=struct.unpack('<8s6I',data[:32])
     if magic!=b'DUSKTX01' or version!=1 or size!=len(data) or not 1<=count<=64 or table!=32 or tableBytes!=count*32 or len(data)<32+tableBytes:raise ValueError('Native image bank header')
-    if zlib.crc32(data[:28]+data[32:32+tableBytes])!=checksum:raise ValueError('Native image directory CRC')
+    if zlib.crc32(data[:28]+data[32:32+tableBytes])!=checksum:raise ImageIntegrityError('Native image directory CRC')
     images=[];names=list(FORMATS)
     for n in range(count):
         identifier,width,height,kind,levels,offset,size,checksum=struct.unpack_from('<8I',data,32+n*32)
@@ -24,7 +28,10 @@ def images_from_pack(data):
         sizes=extent(width,height,levels,names[kind])
         if sum(sizes)!=size or offset>len(data) or size>len(data)-offset:raise ValueError('Native image payload extent')
         payload=data[offset:offset+size]
-        if zlib.crc32(payload)!=checksum:raise ValueError('Native image payload CRC')
+        actual = zlib.crc32(payload)
+        if actual != checksum:
+            raise ImageIntegrityError(f'Native image payload CRC, image {identifier}, offset {offset}, '
+                                      f'{size} bytes, expected {checksum:08x}, got {actual:08x}')
         chunks=[];at=0
         for size in sizes:chunks.append(payload[at:at+size]);at+=size
         images.append({'id':identifier,'width':width,'height':height,'format':names[kind],'levels':chunks})

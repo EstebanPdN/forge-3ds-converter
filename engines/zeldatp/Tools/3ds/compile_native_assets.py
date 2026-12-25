@@ -13,9 +13,10 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import zlib
 from tempfile import TemporaryDirectory
 
-from data_twilight_steps import shared, patient
+from data_twilight_steps import shared, patient, RejectedBank
 from j3d_material_source import materials as source_materials
 from j3d_native_geometry import convert as mesh_bank
 from j3d_native_materials import convert as material_bank
@@ -29,7 +30,7 @@ import native_pattern_map
 from j3d_native_textures import BLOCKS, archive_key, source_images, tex1_names
 from j3d_native_geometry import Unsupported, sections, u16, u32
 import struct
-from native_texture_compression import build_encoder, compile_profile, images_from_pack
+from native_texture_compression import build_encoder, compile_profile, images_from_pack, ImageIntegrityError
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / 'Source/platforms/3ds/native'
@@ -180,6 +181,13 @@ def inspect(inspector, data, bank, dependencies, expected, digest=None):
                                     cwd=work, capture_output=True, text=True, timeout=30)
             if result.returncode != 3:
                 break
+            # Distinguish a damaged bank from a transient failure opening
+            # the temporary source, model or external images.
+            if zlib.crc32(payload[:124] + payload[128:]) != struct.unpack_from('<I', payload, 124)[0]:
+                raise ValueError('Native model CRC mismatch')
+            offset, length = struct.unpack_from('<II', payload, 64)
+            if length:
+                images_from_pack(payload[offset:offset + length])
             if result.stderr:
                 print(result.stderr[:500], file=sys.stderr, flush=True)
     if result.returncode in (3, 4, 5, 6, 7, 12, 13):
@@ -304,7 +312,17 @@ class Archives:
                     row = dict(status='plan_only', source_sha256=variant[0], parts=len(plan['parts']),
                                requirements=plan['requirements'], rendered=False)
                 else:
-                    row = build_model(data, external=images, room=room_stage is not None, stage=room_stage, deformed=deformed, **self.options)
+                    for attempt in range(2):
+                        try:
+                            row = build_model(data, external=images, room=room_stage is not None,
+                                              stage=room_stage, deformed=deformed, **self.options)
+                            break
+                        except ImageIntegrityError as error:
+                            # Unlike an unsupported source feature, a failed
+                            # read-back must never become a cached omission.
+                            if attempt:
+                                raise RuntimeError(f'Texture verification failed twice for {variant[0]}: {error}') from error
+                            print(f'{variant[0]}: {error}. Rebuilding textures.', file=sys.stderr, flush=True)
             except ValueError as error:
                 row = dict(status='unsupported', reason=str(error), source_sha256=variant[0])
             self.done[variant] = row
@@ -365,7 +383,10 @@ class Archives:
         rows = []
         for file, data in models:
             deformed = moved(blends[file], data) if file in blends else ()
-            row = self.convert(data, external, external_id, room_stage, deformed)
+            try:
+                row = self.convert(data, external, external_id, room_stage, deformed)
+            except RuntimeError as error:
+                raise RuntimeError(f'{name}/{file}: {error}') from error
             if row['status'] == 'unsupported' and row['reason'].startswith('Named external texture') and name.startswith('/res/Object/'):
                 # The game resolves the images when an actor creates the
                 # model. Every possible provider gets its own bank; the
@@ -395,7 +416,7 @@ class Archives:
                                 form['expected'], form['native_sha256'])
                     except (ValueError, OSError, subprocess.SubprocessError) as error:
                         print(f'Archive {name}, model {file}, bank {key}, provider {form.get("provider")}', file=sys.stderr, flush=True)
-                        raise RuntimeError(f'{name}/{file}: {error}') from error
+                        raise RejectedBank(key, f'{name}/{file}: {error}') from error
                     self.inspected.add(key)
 
 

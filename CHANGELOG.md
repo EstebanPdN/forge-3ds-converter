@@ -4,6 +4,7 @@
 
 - Twilight Princess 3D adjusts parallel work to available memory. On Linux it gives priority to other apps, limits distant models to two workers and expands RVZ files outside the system temporary folder.
 - **Stop and resume later** lets you pause while preparing game data. Choose the same image to continue.
+- A failed texture checksum used to leave a model out on the next attempt. The converter now rebuilds affected data from your disc and verifies it again.
 - Model verification uses shorter paths and retries failed native reads with a fresh copy. If verification still fails, **Show conversion.log** locates the report with the affected model and stage.
 - If another file named `data.twilight` appears during conversion, the converter leaves it untouched.
 

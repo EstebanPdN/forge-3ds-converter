@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 import cartridge
@@ -103,6 +104,7 @@ class ModelChecks(unittest.TestCase):
         payload[:8] = b'DUSKNA01'
         struct.pack_into('<I', payload, 12, len(payload))
         payload[24:56] = hashlib.sha256(self.source).digest()
+        struct.pack_into('<I', payload, 124, zlib.crc32(payload[:124]))
         self.digest = hashlib.sha256(payload).hexdigest()
         self.bank = Path(folder.name) / 'file.dna'
         self.bank.write_bytes(payload)
@@ -135,6 +137,74 @@ class ModelChecks(unittest.TestCase):
         self.bank.write_bytes(b'partial')
         with self.assertRaisesRegex(ValueError, 'conversion report'):
             self.inspect()
+
+
+class ImageIntegrity(unittest.TestCase):
+    def test_corruption_identifies_the_image(self):
+        from native_texture_pack import compile_images
+        packed = compile_images([dict(id=7, width=8, height=8, format='l8', levels=[bytes(64)])])
+        with self.assertRaisesRegex(assets.ImageIntegrityError, 'Native image payload CRC, image 7'):
+            assets.images_from_pack(packed[:-1] + b'X')
+
+    def test_retry_does_not_turn_texture_damage_into_an_unsupported_model(self):
+        with patch.object(assets, 'read_fst', return_value={}):
+            archives = assets.Archives(None)
+        error = assets.ImageIntegrityError('Native image payload CRC')
+        good = {'status': 'validated'}
+        with patch.object(assets, 'build_model', side_effect=[error, good]) as build:
+            self.assertIs(archives.convert(b'model', {}, None, None, ()), good)
+            self.assertEqual(build.call_count, 2)
+        with patch.object(assets, 'build_model', side_effect=error) as build:
+            with self.assertRaisesRegex(RuntimeError, 'failed twice'):
+                archives.convert(b'other', {}, None, None, ())
+            self.assertEqual(build.call_count, 2)
+        self.assertEqual(list(archives.done.values()), [good])
+
+    @unittest.skipUnless(TARGET, 'no package for this system')
+    def test_resume_rebuilds_bad_output_and_legacy_crc_omission(self):
+        # Use the real native reader and two independent failures in the artificial disc.
+        import gzip
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            source, work = root / 'game.iso', root / 'work'
+            source.write_bytes(gzip.decompress((ENGINE.parents[1] / 'test_data/made_disc.iso.gz').read_bytes()))
+            backend = backend_in(root) / 'zeldatp'
+            def convert(output):
+                result = subprocess.run([sys.executable, '-IB', '-X', 'utf8', backend / 'Tools/3ds/data_twilight.py',
+                                         '--iso', source, '--work', work, '--tools', backend / 'programs',
+                                         '--output', output, '--jobs', '2', '--progress-json'],
+                                        capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=180)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return result.stderr
+
+            original, recovered = root / 'original', root / 'recovered'
+            convert(original)
+            missing = work / 'receipts/archive~res~Object~Field.arc.json'
+            entry = json.loads(missing.read_text())
+            row, = entry['result']
+            entry['result'] = [dict(archive=row['archive'], model=row['model'], source_sha256=row['source_sha256'],
+                                    status='unsupported', reason='Native image payload CRC')]
+            entry['wrote'] = {}
+            missing.write_text(json.dumps(entry))
+
+            # A damaged bank recorded as written by the previous conversion.
+            # Its receipt matches the bytes on disk, so the native read must catch it.
+            bad = work / 'receipts/archive~res~Object~Face.arc.json'
+            entry = json.loads(bad.read_text())
+            name, = entry['wrote']
+            bank = work / name.removeprefix('work:')
+            clean = bank.read_bytes()
+            damaged = clean[:-1] + bytes([clean[-1] ^ 1])
+            bank.write_bytes(damaged)
+            entry['result'][0]['native_sha256'] = entry['wrote'][name] = hashlib.sha256(damaged).hexdigest()
+            bad.write_text(json.dumps(entry))
+            log = convert(recovered)
+            self.assertIn('Rebuilding', log)
+            self.assertIn('Face.arc/face.bmd', log)
+            self.assertIn('bank_key', json.loads(missing.read_text())['result'][0])
+            self.assertEqual(clean, bank.read_bytes())
+            self.assertEqual(original.read_bytes(), recovered.read_bytes())
 
 
 class Output(unittest.TestCase):

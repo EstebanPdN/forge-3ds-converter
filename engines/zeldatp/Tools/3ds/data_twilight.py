@@ -24,6 +24,7 @@ import json
 import multiprocessing
 import multiprocessing.connection
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -239,6 +240,13 @@ class Receipts:
         """The receipt of `step` if it would make the same again, else None."""
         try:
             receipt = json.loads(self.file(step).read_text())
+            if function == 'archive':
+                # Earlier versions saved integrity failures as unsupported
+                # models. This applies to stage-dependent variants as well.
+                for row in receipt['result']:
+                    for form in (row, *row.get('variants', ())):
+                        if (form.get('reason') or '').startswith(('Native image directory CRC', 'Native image payload CRC')):
+                            return None
             table = receipt['read']
             if table not in self.tables: # many steps read the same files
                 self.tables[table] = self.same(json.loads((self.work / 'reads' / (table + '.json')).read_text()))
@@ -333,6 +341,9 @@ class Receipts:
                         error, made = pipe.recv()
                     except (EOFError, OSError):
                         error = 'its process ended'
+                    if isinstance(error, steps.RejectedBank):
+                        key, reason = error.args
+                        raise steps.RejectedBank(key, f'{step}: {reason}')
                     if error:
                         stop(f'{step}: {error}')
                     done[step] = self.keep(step, wanted[step][0], list(wanted[step][1:]), *made)
@@ -410,20 +421,39 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
     sizes = {'archive' + name: files[name][1] for name in archives}
     # The small banks beside them: the looks of the screens take one process about as long as this share of the models.
     small = {'looks': sum(sizes.values()) // 16, 'images': 1, 'clouds': 1, 'grass': 1}
-    made = receipts.run('banks', {**{step: (step,) for step in small}, **{'archive' + name: ('archive', name) for name in archives}},
-                        alone=small, before=lambda done: only('banks', *done.values(), *beside()), sizes=small | sizes)
-    first |= {step: made.pop(step) for step in small}
-    reported = {**taken, **{name: made['archive' + name]['result'] for name in archives}}
-    rows = [row for name in sorted(reported) for row in reported[name]]
-    for row in rows:
-        if 'bank_key' not in row:
-            print(f"  no bank: {row['archive']}/{row['model']}: {row['reason']}")
-    # In groups: a process of its own for each archive takes longer to start than to read.
-    groups = {}
-    for name in archives:
-        if any('bank_key' in row for row in reported[name]):
-            groups.setdefault(f'inspect{zlib.crc32(name.encode()) % 32:02}', {})[name] = reported[name]
-    receipts.run('banks read back', {step: ('inspect', its) for step, its in sorted(groups.items())}, alone=True)
+    for attempt in range(2):
+        made = receipts.run('banks', {**{step: (step,) for step in small}, **{'archive' + name: ('archive', name) for name in archives}},
+                            alone=small, before=lambda done: only('banks', *done.values(), *beside()), sizes=small | sizes)
+        first |= {step: made.pop(step) for step in small}
+        reported = {**taken, **{name: made['archive' + name]['result'] for name in archives}}
+        rows = [row for name in sorted(reported) for row in reported[name]]
+        for row in rows:
+            if 'bank_key' not in row:
+                print(f"  no bank: {row['archive']}/{row['model']}: {row['reason']}")
+        # In groups: a process of its own for each archive takes longer to start than to read.
+        groups = {}
+        for name in archives:
+            if any('bank_key' in row for row in reported[name]):
+                groups.setdefault(f'inspect{zlib.crc32(name.encode()) % 32:02}', {})[name] = reported[name]
+        try:
+            receipts.run('banks read back', {step: ('inspect', its) for step, its in sorted(groups.items())}, alone=True)
+            break
+        except steps.RejectedBank as error:
+            # All readers have exited. Remove only the failed generated file.
+            # Its absence invalidates every archive receipt that shares it.
+            # The failed inspection has no receipt and must run again.
+            key, reason = error.args
+            if not re.fullmatch('[0-9a-f]{64}', key) or key in theirs:
+                stop(reason)
+            failed = work / 'banks' / (key + '.dna')
+            if not any(receipts.name(failed) in result['wrote'] for result in made.values()):
+                stop(reason)
+            steps.patient(lambda: failed.unlink(missing_ok=True))
+            receipts.forget(failed)
+            if attempt:
+                stop(f'{reason} (failed again after rebuilding from the disc)')
+            print(f'{reason}. Rebuilding {key} from the disc and checking again.', flush=True)
+
     banks = {Path(name).stem: receipts.path(name) for receipt in made.values() for name in receipt['wrote']} | theirs
 
     def gather(folder, packs):

@@ -1,6 +1,7 @@
 The converter of Twilight Princess 3D (https://github.com/EstebanPdN/twilight-princess-3d), v1.0.
 The native binaries are unchanged. Desktop patches in Tools/3ds cover worker limits
-(forge_limits.py, data_twilight.py), model inspection (compile_native_assets.py)
+(forge_limits.py, data_twilight.py), model verification and recovery
+(compile_native_assets.py, data_twilight_steps.py, native_texture_compression.py)
 and disc bounds (list_stage_spawns.py).
 
 Tools/3ds   data_twilight.py and the modules it imports. It reads the player's own disc image and writes data.twilight.
@@ -15,12 +16,12 @@ sha256 of each file:
 f8cd0cf585611fd224c19af34505a8093fe865ac6b70d4eddfe67d80aaed6ff3  Source/platforms/3ds/native/cooked_model.hpp
 e01cda69bf7de3c58a85f6f127aac8e481072d6e8c607a7a464cf02a39282f7d  Source/src/d/actor/d_flower.inc
 c2d51adec8b35c8c2128a81f89ec19ef684d41a57c6b429f05d0e507494e3e57  Source/src/d/actor/d_grass.inc
-c2e64f91b2b4c833dbbc6d403b5262acbf8166bf44f7eee34168775fe8585fef  Tools/3ds/compile_native_assets.py
+7e3910f0ddab33f411c9eefcdb79cde05c0fb6198cf391af5680374c8ce30594  Tools/3ds/compile_native_assets.py
 128f65407efc9698d5a11a5559b6f984088d6bdc9ea8d2cae02fed708fb48548  Tools/3ds/compile_native_clouds.py
 462593e001df21b469551b3b9cd966363ca4cf2a40261be1426f3183256b3cd5  Tools/3ds/compile_native_foliage.py
 922c4563e6e6a38c6dcd7e72ada23f92b3723822bb8777600ce7a78815d02d4e  Tools/3ds/cook_models.py
-52124845a42de07a9dae9bac2656a12ec6baa20301eea937b3fa702652bc39db  Tools/3ds/data_twilight.py
-c56e89573b22e066ff393274210e69f9d635c57706bf9afaa697bf16000edbd7  Tools/3ds/data_twilight_steps.py
+cc7590694890ddcfb780c3f07b9770173b0b8725c440067e854f3bff11d5fd7e  Tools/3ds/data_twilight.py
+ef49af8f6390f3364f2c695b0c10bcbf50eb0d6a7e2cdf7b3cab04f908eb2644  Tools/3ds/data_twilight_steps.py
 37ef5e5e2b98053e5a3a20760469878426eec3918edd9b16e1e30ac615224909  Tools/3ds/forge_limits.py
 9b04bd450c23318133e8c69a41a5c43c23d453df5bd9372afeb061c910a2593f  Tools/3ds/j3d_material_source.py
 cd8539c5d43b6ddcbd7cfca15472bf3f0191193bad49503c61f17414fe7c125c  Tools/3ds/j3d_native_geometry.py
@@ -54,7 +55,7 @@ b325736891495491c065b162ad790302acfff6b4357241d6bfe8db16ce68f9e8  Tools/3ds/nati
 0df3e4aa303e8f17a6c9aa74bf637f18736a633abd22de3bd41e546599389460  Tools/3ds/native_pose_pack.py
 0e6bef5fd7f62f2eae5cdf7daab0d54fcb56d093585aff54f2bbfb3dfc599f86  Tools/3ds/native_refraction_mesh.py
 4dc990a754cbc0347c4abb54f1450820d299aa46a42222559bd68cbc2f2c09d1  Tools/3ds/native_splash.py
-29f5e529f7c326627353b1144fe1b4e1d6e541e49e5a6f0a62c7ff43f5f141c3  Tools/3ds/native_texture_compression.py
+834af8db5a1cdf90b85778ffe784a0c90b7e134d8efb1c822adf61c77dab1a38  Tools/3ds/native_texture_compression.py
 b9e14e42ec337d42e5a6465fdd0a56dd2be7197c5d1e62a90be8bf5c32b2f873  Tools/3ds/native_texture_pack.py
 ca1c51c67f9f3d8feb47c1c4b379f00b0ee9e0ea70bcb079372a0a698346b54e  Tools/3ds/native_water.py
 6af24aa0310fa1e72f99d2d7dc03c0d58bc16fca645d88ece84d8307f6d8a4b7  Tools/3ds/test_j3d_native_materials.py
