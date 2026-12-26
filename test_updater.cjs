@@ -66,6 +66,53 @@ test('allowedUrl only accepts GitHub release addresses', () => {
   for (const url of blocked) assert.ok(!updater.allowedUrl(url), url)
 })
 
+test('download reports a write failure and can retry without restarting', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-download-'))
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}))
+  const url = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v2.3/test.zip'
+  const folder = path.join(root, 'retry')
+  const file = path.join(folder, 'test.zip')
+  t.mock.method(globalThis, 'fetch', async () => new Response('abc'))
+  await assert.rejects(updater.download(url, file), {code:'ENOENT'})
+
+  fs.mkdirSync(folder)
+  const progress = []
+  const hash = await updater.download(url, file, undefined, (...step) => progress.push(step))
+  assert.equal(hash, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  assert.equal(fs.readFileSync(file, 'utf8'), 'abc')
+  assert.deepEqual(progress.at(-1), [3, 3])
+})
+
+test('cancelling a stalled download closes the stream and releases the file', {timeout:5000}, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-cancel-'))
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}))
+  const file = path.join(root, 'partial.zip')
+  const controller = new AbortController()
+  let cancelled = false
+  const body = new ReadableStream({
+    start(stream) { stream.enqueue(new Uint8Array([42])) },
+    cancel() { cancelled = true }
+  })
+  t.mock.method(globalThis, 'fetch', async () => new Response(body))
+  const url = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v2.3/test.zip'
+  await assert.rejects(updater.download(url, file, controller.signal, () => controller.abort()), {name:'AbortError'})
+  assert.equal(cancelled, true)
+  fs.unlinkSync(file)
+})
+
+test('download cancels rejected responses without opening a file', async t => {
+  const url = 'https://github.com/EstebanPdN/forge-3ds-converter/releases/download/v2.3/test.zip'
+  let cancelled = 0
+  const body = () => new ReadableStream({cancel() { cancelled++ }})
+  const responses = [new Response(body(), {status:404}),
+    new Response(body(), {headers:{'content-length':String((1 << 30) + 1)}}), new Response(null, {status:204})]
+  t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  for (const message of ['HTTP 404', 'Download too large', 'Empty download']) {
+    await assert.rejects(updater.download(url, null), {code:'http', message})
+  }
+  assert.equal(cancelled, 2)
+})
+
 test('releaseNotes keeps the changelog section', () => {
   const body = 'Intro\r\n\r\n## Changelog\r\n\r\n- One\r\n- Two\r\n\r\n## Installation\r\n\r\n1. Download'
   assert.equal(updater.releaseNotes(body), '- One\n- Two')

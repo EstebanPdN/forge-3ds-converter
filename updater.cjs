@@ -5,6 +5,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { Readable } = require('node:stream')
+const { pipeline } = require('node:stream/promises')
 
 const REPO = 'EstebanPdN/forge-3ds-converter'
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`
@@ -88,7 +90,10 @@ async function request(url, signal, accept) {
       url = new URL(response.headers.get('location') ?? '', url).href
       continue
     }
-    if (!response.ok) throw new UpdateError('http', 'HTTP ' + response.status)
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new UpdateError('http', 'HTTP ' + response.status)
+    }
     return response
   }
   throw new UpdateError('http', 'Too many redirects')
@@ -114,21 +119,23 @@ async function check(current) {
 async function download(url, file, signal, progress) {
   const response = await request(url, signal, 'application/octet-stream')
   const total = Number(response.headers.get('content-length')) || 0
-  if (total > MAX_BYTES) throw new UpdateError('http', 'Download too large')
+  if (!response.body) throw new UpdateError('http', 'Empty download')
+  if (total > MAX_BYTES) {
+    await response.body.cancel()
+    throw new UpdateError('http', 'Download too large')
+  }
   const hash = crypto.createHash('sha256')
-  const out = fs.createWriteStream(file)
   let received = 0, last = 0
-  try {
-    for await (const chunk of response.body) {
+  // Propagate disk errors and wait for the file to close before cleanup or extraction.
+  await pipeline(Readable.fromWeb(response.body, {signal}), async function* track(chunks) {
+    for await (const chunk of chunks) {
       received += chunk.length
       if (received > MAX_BYTES) throw new UpdateError('http', 'Download too large')
       hash.update(chunk)
-      if (!out.write(chunk)) await new Promise(resolve => out.once('drain', resolve))
+      yield chunk
       if (Date.now() - last > 80) { last = Date.now(); progress?.(received, total) }
     }
-  } finally {
-    await new Promise(resolve => out.end(resolve))
-  }
+  }, fs.createWriteStream(file), {signal})
   progress?.(received, total || received)
   return hash.digest('hex')
 }
