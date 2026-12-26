@@ -126,8 +126,7 @@ async function download(url, file, signal, progress) {
   }
   const hash = crypto.createHash('sha256')
   let received = 0, last = 0
-  // Propagate disk errors and wait for the file to close before cleanup or extraction.
-  await pipeline(Readable.fromWeb(response.body, {signal}), async function* track(chunks) {
+  async function* track(chunks) {
     for await (const chunk of chunks) {
       received += chunk.length
       if (received > MAX_BYTES) throw new UpdateError('http', 'Download too large')
@@ -135,7 +134,17 @@ async function download(url, file, signal, progress) {
       yield chunk
       if (Date.now() - last > 80) { last = Date.now(); progress?.(received, total) }
     }
-  }, fs.createWriteStream(file), {signal})
+  }
+  // An abort can reject pipeline while the asynchronous file open is still pending.
+  // Let the descriptor close before the installer removes the temporary directory.
+  const input = Readable.fromWeb(response.body, {signal})
+  const output = fs.createWriteStream(file)
+  const closed = new Promise(resolve => output.once('close', resolve))
+  try {
+    await pipeline(input, track, output, {signal})
+  } finally {
+    await closed
+  }
   progress?.(received, total || received)
   return hash.digest('hex')
 }
