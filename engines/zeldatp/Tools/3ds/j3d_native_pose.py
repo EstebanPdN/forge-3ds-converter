@@ -4,6 +4,7 @@ Dynamic animations, callbacks, billboards and instance-base scale conventions
 are not silently replaced by the compiled identity-base rest pose.
 """
 import hashlib,math,struct
+from forge_core import sum_of
 from j3d_native_geometry import sections,span,u16,u32,need,Unsupported
 from native_pose_pack import compile_pose
 
@@ -87,4 +88,4 @@ def graph(data,pose=None):
 
 def convert(data):
     document,style,correspondence=graph(data);nodes,recipes=document['nodes'],document['matrices'];packed=compile_pose(document)
-    return document,packed,{'source_sha256':hashlib.sha256(data).hexdigest(),'native_sha256':hashlib.sha256(packed).hexdigest(),'source_transform_style':style,'joint_correspondence':correspondence,'nodes':len(nodes),'matrices':len(recipes),'blend_terms':sum(len(r.get('terms',[])) for r in recipes),'basis':'original rest pose with identity model base/scale; no view matrix','animation_converted':False,'billboards_converted':False,'callbacks_converted':False,'rendering_ready':False,'arithmetic':'Original table-angle/float32 model on Mac; native composition uses bounded double intermediates, not a bit-exact PPC promise.'}
+    return document,packed,{'source_sha256':sum_of(data),'native_sha256':hashlib.sha256(packed).hexdigest(),'source_transform_style':style,'joint_correspondence':correspondence,'nodes':len(nodes),'matrices':len(recipes),'blend_terms':sum(len(r.get('terms',[])) for r in recipes),'basis':'original rest pose with identity model base/scale; no view matrix','animation_converted':False,'billboards_converted':False,'callbacks_converted':False,'rendering_ready':False,'arithmetic':'Original table-angle/float32 model on Mac; native composition uses bounded double intermediates, not a bit-exact PPC promise.'}

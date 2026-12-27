@@ -2,9 +2,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron')
 contextBridge.exposeInMainWorld('converter', {
   ports: () => ipcRenderer.invoke('ports'),
   version: () => ipcRenderer.invoke('version'),
-  choose: id => ipcRenderer.invoke('choose', id),
+  choose: (id, memory) => ipcRenderer.invoke('choose', id, memory),
   save: id => ipcRenderer.invoke('save', id),
-  drop: (id, file) => ipcRenderer.send('drop', id, file ? webUtils.getPathForFile(file) : ''),
+  drop: (id, file, memory) => ipcRenderer.send('drop', id, file ? webUtils.getPathForFile(file) : '', memory),
   stop: () => ipcRenderer.invoke('stop-conversion'),
   reveal: () => ipcRenderer.send('reveal'),
   onStatus: callback => ipcRenderer.on('status', (_, update) => callback(update)),

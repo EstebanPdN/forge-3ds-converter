@@ -22,6 +22,7 @@ from hashlib import sha256
 from itertools import combinations, permutations
 import struct
 
+from forge_core import span as span_of
 from j3d_native_geometry import Unsupported, need, sections, u16, u32
 
 GREY = (0, 1)            # I4, I8: one stored value answers for every channel
@@ -128,9 +129,9 @@ class Pairs:
             self.extents = {}
             for group in manifest['meshes']:
                 box = self.extents.setdefault(owner.get(group['source_shape']), [[1e9, -1e9, 1e9, -1e9] for _ in range(3)])
-                for vertex in meshes[group['mesh']]:
-                    for b, (u, v) in zip(box, vertex['uv']):
-                        b[:] = min(b[0], u), max(b[1], u), min(b[2], v), max(b[3], v)
+                for place, b in enumerate(box):
+                    left, right, top, bottom = span_of(meshes[group['mesh']], place)
+                    b[:] = min(b[0], left), max(b[1], right), min(b[2], top), max(b[3], bottom)
         kind, source, matrix = material['generators'][colour[1]][:3]
         if kind != 1 or not 4 <= source <= 6 or matrix != IDENTITY:
             return False

@@ -11,7 +11,7 @@ the texels of the lines read from there, each counted as much as it shows. Again
 600 frames of its animation the light of the lines is 14.6 of 255 away on average, 20.7 before. The two rims of a line
 stay one soft band: a sum of products like the castle's (native_barrier.castle) would need six terms, not three.
 """
-import hashlib
+from forge_core import sum_of
 import math
 
 # source sha256: images of (the alpha of the lines, the lines that move the read, the clouds)
@@ -25,7 +25,7 @@ STEP = .7/16 # texels a step of brightness moves the read, to the left and down
 
 
 def portal(data):
-    return PORTALS.get(hashlib.sha256(data).hexdigest())
+    return PORTALS.get(sum_of(data))
 
 
 def grey(bti, side):

@@ -103,3 +103,18 @@ h2{font-size:20px;font-weight:850;letter-spacing:-.4px;line-height:1.2;margin:2p
 @keyframes ping{from{opacity:.8;transform:scale(1)}to{opacity:0;transform:scale(2.8)}}
 @keyframes nudge{0%,60%,100%{transform:none}30%{transform:translateY(3px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:1ms!important}#artwrap{animation:none!important}}
+
+/* Keep the build number in the header during every step. */
+main{height:calc(100vh - 216px)}
+#edition{font-weight:750;font-variant-numeric:tabular-nums}
+.tile{grid-template-rows:76px 42px 17px;align-items:center}
+.tile b{font-size:14px}
+body[data-port=windwaker]{--accent:#81e6db;--tint:#155567}
+body[data-port=minish]{--accent:#c4ee9f;--tint:#314f40}
+body:is([data-port=windwaker],[data-port=minish]) #logo{max-height:112px;max-width:275px}
+body[data-port=windwaker] #artwrap img{object-position:50% 52%}
+#settings{display:flex;gap:10px;align-items:center;min-height:40px;margin-bottom:12px;font-size:13px;font-weight:750}
+#memory{color:inherit;background:#303138;border:1px solid #74747a;border-radius:8px;padding:6px 10px;font:inherit}
+#memory:focus-visible{outline:2px solid var(--accent)}
+#memory:disabled{opacity:.85}
+#advice{color:var(--accent);font-size:12px;line-height:1.3}

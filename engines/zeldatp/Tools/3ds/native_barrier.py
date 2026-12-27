@@ -5,7 +5,7 @@ Obj_gb: its samples are baked at texture resolution, sixteen phases of its scrol
 The golden barrier round Hyrule Castle (a scene, the fields, the town) moves its clouds by a maze drawn in black and
 white: `castle` below."""
 import math
-import hashlib
+from forge_core import sum_of
 from collections import Counter
 from functools import lru_cache
 from itertools import chain
@@ -33,7 +33,7 @@ def castle(data):
     v2(i). So the clouds become an image of u and the maze one of v, three numbers each in red, green and blue, and
     one combiner stage adds the products (dot3): two samples, no read through another image (castle_factors).
     Nothing but the fade (K2's alpha: the scene's brk; the actors only touch mat00) changes in these materials."""
-    return CASTLE.get(hashlib.sha256(data).hexdigest())
+    return CASTLE.get(sum_of(data))
 
 def castle_reads(material,indirect,textures,walls):
     """(maze image, its coordinate) for each TEV stage the indirect stage moves, None for the others."""
@@ -143,7 +143,7 @@ def castle_images(walls,images):
             for index,bti,metadata in images]
 
 def barrier(data):
-    return hashlib.sha256(data).hexdigest() in SOURCES
+    return sum_of(data) in SOURCES
 
 def prepare(meshes,bindings):
     for mesh,part in zip(meshes,bindings,strict=True):
@@ -151,6 +151,7 @@ def prepare(meshes,bindings):
             continue
         # The fade still clamps using the original T. Each quad covers a
         # single period of the animated sheet, sometimes from -3 to -2.
+        mesh['vertices']=list(mesh['vertices'])
         for v in mesh['vertices']:
             u,t=v['uv'][0]
             if t not in (0.,1.,-3.,-2.):

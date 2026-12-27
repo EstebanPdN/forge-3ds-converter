@@ -119,7 +119,7 @@ class Conversion(unittest.TestCase):
             data = output.read_bytes()
             self.assertEqual(data[:8], b'DUSKDATA')
             self.assertEqual((events[-1]['event'], events[-1]['bytes']), ('complete', len(data)))
-            progress = [event['completed'] for event in events[:-1]]
+            progress = [event['completed'] for event in events[:-1] if event['event'] == 'progress']
             self.assertEqual(progress, sorted(progress))
             self.assertFalse((temp / 'work').exists())
 

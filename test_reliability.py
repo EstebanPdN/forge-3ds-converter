@@ -23,13 +23,21 @@ import data_twilight as engine
 
 class Budget(unittest.TestCase):
     def test_budget_and_reserve(self):
-        self.assertEqual(limits.workers(60, 64, 64000, True), 4)
-        self.assertEqual(limits.workers(60, 64, 64000, False), 6)
-        self.assertEqual(limits.workers(6, 2, 64000, True), 1)
-        self.assertEqual(limits.workers(6, 8, 2048, True), 1)
-        self.assertEqual(limits.workers(6, 8, None, True), 1)
-        with self.assertRaisesRegex(RuntimeError, 'Low available memory'):
-            limits.workers(6, 8, 900, True)
+        for mode, workers in [('low', 1), ('balanced', 4), ('automatic', 8), ('fast', 16)]:
+            budget = limits.Budget(mode, 64)
+            self.assertEqual(budget.look(free=64000), workers)
+            self.assertEqual(budget.threads, workers)
+            self.assertEqual(budget.look(free=700), 1)
+            self.assertTrue(budget.notice())
+            self.assertEqual(budget.room(), 32)
+            self.assertEqual(budget.look(busy=4, free=400), 1)
+        self.assertEqual(limits.Budget('automatic', 2).look(free=64000), 1)
+        with patch.object(limits, 'available_memory', return_value=None):
+            budget = limits.Budget('automatic', 8)
+            self.assertEqual(budget.look(), 2)
+            self.assertIn('unknown', budget.notice())
+            self.assertTrue(budget.fewer())
+            self.assertEqual(budget.look(free=64000), 1)
 
     def test_mac_under_rosetta_uses_the_page_size_from_vm_stat(self):
         stats = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 65536.\nFile-backed pages: 131072.\n'
@@ -55,7 +63,7 @@ class Budget(unittest.TestCase):
     def test_low_memory_stops_before_starting_a_process(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(engine.Progress, 'app', True), \
                 patch.object(limits, 'available_memory', return_value=300):
-            receipts = engine.Receipts(Path(folder), None, 6, {})
+            receipts = engine.Receipts(Path(folder), None, limits.Budget('automatic', 6), {})
             with patch.object(receipts, 'process') as launch, self.assertRaisesRegex(SystemExit, 'Low available memory'):
                 receipts.run('detail levels', {'a': ('levels', 'a', {})})
             launch.assert_not_called()
@@ -63,7 +71,7 @@ class Budget(unittest.TestCase):
     def test_stop_request_preserves_completed_work(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(engine.Progress, 'app', True):
             work = Path(folder)
-            receipts = engine.Receipts(work, None, 4, {})
+            receipts = engine.Receipts(work, None, limits.Budget('automatic', 4), {})
             saved = work / 'banks/keep.dna'
             saved.write_bytes(b'keep')
             (work / 'stop.request').touch()
@@ -149,14 +157,17 @@ class ImageIntegrity(unittest.TestCase):
     def test_retry_does_not_turn_texture_damage_into_an_unsupported_model(self):
         with patch.object(assets, 'read_fst', return_value={}):
             archives = assets.Archives(None)
+        dependencies = patch.object(assets, 'dependencies_for', return_value=[])
+        dependencies.start()
+        self.addCleanup(dependencies.stop)
         error = assets.ImageIntegrityError('Native image payload CRC')
         good = {'status': 'validated'}
         with patch.object(assets, 'build_model', side_effect=[error, good]) as build:
-            self.assertIs(archives.convert(b'model', {}, None, None, ()), good)
+            self.assertIs(archives.convert(b'J3D2bmd2' + struct.pack('>I', 32) + bytes(20), {}, None, None, ()), good)
             self.assertEqual(build.call_count, 2)
         with patch.object(assets, 'build_model', side_effect=error) as build:
             with self.assertRaisesRegex(RuntimeError, 'failed twice'):
-                archives.convert(b'other', {}, None, None, ())
+                archives.convert(b'J3D2bmd3' + struct.pack('>I', 32) + bytes(20), {}, None, None, ())
             self.assertEqual(build.call_count, 2)
         self.assertEqual(list(archives.done.values()), [good])
 

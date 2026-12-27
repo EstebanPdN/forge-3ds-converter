@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import forge_core
+from forge_core import sum_of
 from j3d_native_geometry import sections,span,u16,u32,need,Unsupported
 from native_phase_atlas import sun_source,bake
 from native_texture_pack import compile_images,extent,MAX_FILE
@@ -39,6 +41,13 @@ def source_images(data,external_images=None):
     import native_barrier,native_portal
     walls=native_barrier.castle(data);circuits=native_portal.portal(data);images=stored_images(data,external_images)
     yield from native_barrier.castle_images(walls,list(images)) if walls else native_portal.portal_images(circuits,images) if circuits else images
+
+def indexes_inside(payload,kind,colors):
+    """Whether every index of an image, its padding too, is one of its palette's. Quick: where it
+    is not so, stored_images looks at the pixels one by one."""
+    if kind==8:return colors>15 or max(payload.translate(bytes(max(n>>4,n&15) for n in range(256))))<colors
+    if kind==9:return colors>255 or max(payload)<colors
+    return colors>16383 or max(n&16383 for n, in struct.iter_unpack('>H',payload))<colors
 
 def stored_images(data,external_images=None):
     external={}
@@ -84,7 +93,7 @@ def stored_images(data,external_images=None):
             colors=u16(header,10);cursor=0
             # A missing palette entry is an invalid asset, never a successful
             # transparent fallback inherited from the diagnostic decoder.
-            for level,size in enumerate(sizes):
+            for level,size in () if indexes_inside(payload,kind,colors) else enumerate(sizes):
                 w,h=max(1,width>>level),max(1,height>>level);wide=(w+bw-1)//bw
                 for y in range(h):
                     for x in range(w):
@@ -137,12 +146,19 @@ def texel(x,y,width):
 
 def decoded(bti,decoder,scratch,name):
     """One-level image as the decoder's tiled ABGR bytes."""
-    source,target=scratch/f'{name}.bti',scratch/f'{name}.native'
-    with source.open('xb') as file:file.write(bti)
-    result=subprocess.run([str(decoder),str(source),str(target)],text=True,capture_output=True,timeout=120)
-    if result.returncode:raise Unsupported(f'Offline {name} decoder refused ({result.returncode})')
-    raw=target.read_bytes();magic,width,height,kind,levels,size=struct.unpack('<6I',raw[:24])
-    need(magic==0x31474d49 and (width,height,levels)==(u16(bti,2),u16(bti,4),1) and size==len(raw)-24,'Native compiler intermediate contract')
+    made=forge_core.decoded(bti)
+    if made:
+        refused,width,height,levels,kind,raw=made
+        if refused:raise Unsupported(f'Offline {name} decoder refused ({refused})')
+        need((width,height,levels)==(u16(bti,2),u16(bti,4),1),'Native compiler intermediate contract')
+        raw=bytes(24)+raw
+    else:
+        source,target=scratch/f'{name}.bti',scratch/f'{name}.native'
+        with source.open('xb') as file:file.write(bti)
+        result=subprocess.run([str(decoder),str(source),str(target)],text=True,capture_output=True,timeout=120)
+        if result.returncode:raise Unsupported(f'Offline {name} decoder refused ({result.returncode})')
+        raw=target.read_bytes();magic,width,height,kind,levels,size=struct.unpack('<6I',raw[:24])
+        need(magic==0x31474d49 and (width,height,levels)==(u16(bti,2),u16(bti,4),1) and size==len(raw)-24,'Native compiler intermediate contract')
     if not kind&1:return raw[24:]
     out=bytearray()
     for (v,) in struct.iter_unpack('<H',raw[24:]):
@@ -169,7 +185,7 @@ def paired_images(data,external_images,pairs,decoder,scratch):
         bti=paired_bti(header_of(pair,rows),texels[pair['colour']],texels[pair['alpha']],pair['channel'])
         yield pair['image'],bti,{'source_format':6,'width':u16(bti,2),'height':u16(bti,4),'mip_levels':1,'paired':[pair['colour'],pair['alpha'],pair['channel']]}
 
-def convert(data,decoder,scratch,external_images=None,*,compact=False,world_levels=None,pairs=(),unread=()):
+def convert(data,decoder,scratch,external_images=None,*,compact=False,world_levels=None,pairs=(),unread=(),gate=None):
     """All image storage must convert; refuses the whole bank on any failure.
 
     pairs, unread: 'image_pairs' and 'unread_images' of j3d_native_materials.convert:
@@ -177,7 +193,11 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
 
     world_levels: {image index: (alpha reference or None, levels read, way)} from
     j3d_native_world_mips.requests; those images get the GX build's generated
-    world mip levels where it would make them."""
+    world mip levels where it would make them.
+
+    gate: (worst error of a texel, mean of their squares), with which an image may be stored as
+    ETC1 or ETC1A4 (native_texture_compression.py). The library then does it here, all in memory,
+    and 'etc_images' says what became of each; without it that is for the caller, afterwards."""
     images=[];rows=[];nativeBytes=32;asked=[]
     from native_cursor import yellow,prepare_mask
     cursor=yellow(data)
@@ -232,17 +252,39 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
         sizes=extent(metadata['width'],metadata['height'],metadata['mip_levels'],'rgb565' if metadata['source_format']==4 else 'rgba8')
         nativeBytes+=32+sum(sizes)
         need(nativeBytes<=MAX_FILE,'Converted image bank exceeds 64 MiB')
-        with (scratch/f'image-{index:04}.bti').open('xb') as file:file.write(bti)
         request=(world_levels or {}).get(index)
         # The alpha of two images in one is another image, not what the alpha test cuts.
         if request and ('paired' in metadata or 'barrier' in metadata):request=(0,request[1],None)
         extra=[] if request is None or metadata.get('resampled') else ['-' if request[0] is None else str(request[0]),str(request[1]),*([request[2]] if request[2] else [])]
         # Its place in both lists, for when all are decoded.
         asked.append((index,len(images),bti,metadata,request,extra));images.append(None);rows.append(None)
+    direct=gate and [forge_core.image(bti,request if extra else None,compact=compact and 'barrier' not in metadata,etc='barrier' not in metadata,
+                                      worst=gate[0],squares=gate[1]) for _,_,bti,metadata,request,extra in asked]
+    if gate and forge_core.ready() and all(direct):
+        for (index,place,bti,metadata,request,extra),made in zip(asked,direct):
+            if 'refused' in made:raise Unsupported(f"Offline image {index} decoder refused ({made['refused']})")
+            width,height,levels=made['width'],made['height'],made['levels']
+            need(width==metadata['width'] and height==metadata['height'],'Native compiler intermediate contract')
+            need(levels==metadata['mip_levels'] or (extra and metadata['mip_levels']<levels<=8),'Native compiler intermediate levels')
+            if levels>metadata['mip_levels']:
+                metadata=dict(metadata,generated_levels=levels-metadata['mip_levels'],generated_alpha_reference=request[0],generated_way=request[2])
+            if made['drawn']:metadata=dict(metadata,drawn_levels=True) # j3d_native_world_mips.drawn_sampler
+            if made['empty']:metadata=dict(metadata,empty_first_level=True)
+            sizes=extent(width,height,levels,made['format']);chunks=[];cursor=0
+            need(sum(sizes)==len(made['payload']) and sum(extent(width,height,levels,made['before']))==made['before_bytes'],'Native compiler mip bytes')
+            for size in sizes:chunks.append(made['payload'][cursor:cursor+size]);cursor+=size
+            images[place]={'id':index+1,'width':width,'height':height,'format':made['format'],'levels':chunks}
+            rows[place]={'id':index+1,**metadata,'native_levels':levels,'normalized_bti_sha256':hashlib.sha256(bti).hexdigest(),
+                'native_format':made['before'],'native_mip_bytes':made['before_bytes'],'native_sha256':made['before_sha256']}
+        status={index+1:made['status'] for (index,*_),made in zip(asked,direct)};asked=[]
+        etc=[{'id':i['id'],'status':status.get(i['id'],'not_admitted'),'native_format':i['format'],'native_bytes':sum(map(len,i['levels']))} for i in images]
+    else:etc=None
     if asked:
         # From their folder: its name may have what a list cannot tell.
+        for index,_,bti,*_ in asked:
+            with (scratch/f'image-{index:04}.bti').open('xb') as file:file.write(bti)
         (scratch/'images.list').write_text(''.join('\t'.join((f'image-{index:04}.bti',f'image-{index:04}.native',*extra))+'\n' for index,*_,extra in asked),newline='\n')
-        result=subprocess.run([os.path.abspath(decoder),'list','images.list'],cwd=scratch,text=True,capture_output=True,timeout=600)
+        result=subprocess.run([os.path.abspath(decoder),'list','images.list'],cwd=(scratch/'images.list').parent,text=True,capture_output=True,timeout=600)
         if result.returncode:raise Unsupported(f"Offline image {asked[int(result.stdout or 0)][0]} decoder refused ({result.returncode})")
     for index,place,bti,metadata,request,extra in asked:
         raw=(scratch/f'image-{index:04}.native').read_bytes();need(len(raw)>=24,'Native compiler intermediate header')
@@ -270,8 +312,8 @@ def convert(data,decoder,scratch,external_images=None,*,compact=False,world_leve
         rows[place]={'id':index+1,**metadata,'native_levels':levels,'normalized_bti_sha256':hashlib.sha256(bti).hexdigest(),
             'native_format':fmt,'native_mip_bytes':sum(sizes),'native_sha256':hashlib.sha256(payload).hexdigest()}
     packed=compile_images(images) if images else None
-    return packed,{'source_sha256':hashlib.sha256(data).hexdigest(),'native_sha256':hashlib.sha256(packed).hexdigest() if packed else None,'images':rows,
-        'native_image_pack_needed':bool(images),
+    return packed,{'source_sha256':sum_of(data),'native_sha256':hashlib.sha256(packed).hexdigest() if packed else None,'images':rows,
+        'native_image_pack_needed':bool(images),**({} if etc is None else {'etc_images':etc}),
         'image_storage_converted':True,'samplers_converted':False,'materials_converted':False,'texgen_converted':False,'rendering_ready':False,
         'scope':'Original bounded decoder reused only by the Mac asset compiler. Native output contains tiled images, never source texture headers or commands.'}
 

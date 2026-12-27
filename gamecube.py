@@ -9,7 +9,7 @@ import sys
 
 from disc_tools import identity, require
 
-DISC_IDS = {'zeldatp': (b'GZ2E01', b'GZ2P01'), 'worms': (b'GWMP8P',)}
+DISC_IDS = {'zeldatp': (b'GZ2E01', b'GZ2P01'), 'worms': (b'GWMP8P',), 'windwaker': (b'GZLE01', b'GZLP01')}
 
 
 @contextmanager
@@ -40,7 +40,7 @@ def gamecube_iso(port, source, report):
             report('Expanding RVZ to a temporary ISO', 0)
             result = subprocess.run([helper, 'convert', source, iso], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                    env={**os.environ, 'RAYON_NUM_THREADS': '2'})
+                                    env={**os.environ, 'RAYON_NUM_THREADS': '1' if os.getenv('FORGE_MEMORY') == 'low' else '2'})
             require(result.returncode == 0 and iso.is_file() and iso.stat().st_size == size,
                     'RVZ conversion failed. Check the disc image and available temporary space.')
             require(identity(disc) == before and os.path.samestat(os.fstat(disc.fileno()), source.stat()),

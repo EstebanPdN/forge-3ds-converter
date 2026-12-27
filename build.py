@@ -67,7 +67,7 @@ def build(target):
         base.mkdir()
         run('tar', '-xf', archive, '-C', base)
         backend, = base.rglob('resources/backend') if platform != 'darwin' else base.rglob('Resources/backend')
-        for name in ('disc_tools.py', 'worms_pack.py', 'cartridge.py', 'gamecube.py', 'twilight_save.py'):
+        for name in ('disc_tools.py', 'worms_pack.py', 'cartridge.py', 'prepare.py', 'gamecube.py', 'twilight_save.py'):
             shutil.copy2(SOURCE / name, backend)
         # Super Mario 64 DS: the data.sm64ds packer and native bank cook, vendored from the
         # SM64DS repository (tools/sm64ds_packer/bundle.py). Replaces the base package's copy.
@@ -78,6 +78,8 @@ def build(target):
         engine = SOURCE / 'engines/zeldatp'
         shutil.copytree(engine, backend / 'zeldatp', ignore=shutil.ignore_patterns('programs', '__pycache__'))
         shutil.copytree(engine / 'programs' / target, backend / 'zeldatp/programs')
+        waker = 'wwconvert.exe' if platform == 'win32' else 'wwconvert'
+        shutil.copy2(SOURCE / 'engines/windwaker' / target / waker, backend / waker)
         (backend / 'twilight_pack.py').unlink(missing_ok=True)  # the DuskLight betas' packer, up to 1.6
         decoder = backend / ('nodtool.exe' if platform == 'win32' else 'nodtool')
         shutil.copy2(helper, decoder)
@@ -85,14 +87,14 @@ def build(target):
         shutil.copytree(SOURCE / 'third_party/nodtool', backend / 'nodtool-licenses')
         ui = work / 'app'
         run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
-        shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True)
+        shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True, ignore=shutil.ignore_patterns('.DS_Store'))
         for old in (ui / 'ui/logo.png', *(ui / 'ui/art').glob('dusklight*')):
             old.unlink(missing_ok=True)
         for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs'):
             shutil.copy2(SOURCE / entry, ui)
         shutil.copy2(SOURCE / 'ports.json', ui)
-        for port in ports.values():
-            for picture in (port['logo'], port['art']):
+        for key, port in ports.items():
+            for picture in (port['logo'], port['art'], 'art/' + key + '.webp'):
                 if not (ui / 'ui' / picture).is_file():
                     raise FileNotFoundError(f'ui/{picture} is missing. Put it there; it is not in the repository.')
         run(SOURCE / 'node_modules/.bin/electron-packager', ui, NAME, '--electron-version=44.9.3',

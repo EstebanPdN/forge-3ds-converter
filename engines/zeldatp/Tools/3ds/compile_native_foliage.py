@@ -4,13 +4,13 @@ import argparse
 import json
 import re
 import struct
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from hashlib import sha256
 
 from j3d_native_geometry import topology
-from j3d_native_textures import build_decoder,native_rows
+import forge_core
+from j3d_native_textures import build_decoder,decoded,native_rows
 from list_stage_spawns import read_fst,rarc_files,yaz0
 from native_mesh_pack import compile_pack
 from native_texture_pack import compile_images
@@ -76,7 +76,7 @@ def convert(iso):
     images=[]
     with TemporaryDirectory() as folder:
         tmp=Path(folder);decoder=tmp/'decoder'
-        build_decoder(ROOT,decoder)
+        if not forge_core.ready():build_decoder(ROOT,decoder)
         textures=[(0x7680,32,32,5,2048),(0x7e80,32,32,5,2048),
                   (0x9060,64,64,14,2048),(0xa0a0,64,128,14,4096)]
         for i,(offset,w,h,fmt,size) in enumerate(textures):
@@ -84,12 +84,9 @@ def convert(iso):
             struct.pack_into('>HH',header,2,w,h)
             header[20]=header[21]=header[24]=1
             struct.pack_into('>I',header,28,32)
-            path=tmp/f'image{i}';out=tmp/f'native{i}'
-            path.write_bytes(header+rel[offset:offset+size])
-            subprocess.run([decoder,path,out],check=True)
-            raw=out.read_bytes()
-            if struct.unpack_from('<6I',raw)!=(0x31474d49,w,h,0,1,w*h*4):raise ValueError('Grass texture layout changed')
-            images.append(dict(id=i+1,width=w,height=h,format='rgba8',levels=[native_rows(raw[24:],w,h,4)]))
+            raw=decoded(bytes(header)+rel[offset:offset+size],decoder,tmp,f'grass-{i}')
+            if len(raw)!=w*h*4:raise ValueError('Grass texture layout changed')
+            images.append(dict(id=i+1,width=w,height=h,format='rgba8',levels=[native_rows(raw,w,h,4)]))
     return compile_pack({'schema':'dusklight-native-mesh/1','meshes':meshes}),compile_images(images),counts
 
 

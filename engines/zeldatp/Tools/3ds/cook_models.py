@@ -114,6 +114,12 @@ def run(mode, packs, iso, reports, output, workers=4, binary=None):
     return rows, refused
 
 
+def version():
+    """That of the layout of the ready models."""
+    header = (NATIVE / 'native/cooked_model.hpp').read_text()
+    return int(re.search(r'inline constexpr std::uint32_t version=(\d+);', header)[1])
+
+
 def cook(packs, iso, reports, output, workers=4, binary=None):
     """Writes both parts of every pack and cooked.json; returns the latter.
     binary: the program cooker() makes, if it is there already."""
@@ -122,8 +128,7 @@ def cook(packs, iso, reports, output, workers=4, binary=None):
     index = output / 'cooked.json'
     index.unlink(missing_ok=True)  # only a whole set has one
     models, refused = run('cook', packs, iso, reports, output, workers, binary)
-    header = (NATIVE / 'native/cooked_model.hpp').read_text()
-    result = {'version': int(re.search(r'inline constexpr std::uint32_t version=(\d+);', header)[1]),
+    result = {'version': version(),
               'totals': {k: sum(m[k] for m in models.values()) for k in next(iter(models.values()))},
               'refused': refused, 'models': models}
     index.write_text(json.dumps(result, indent=1) + '\n')

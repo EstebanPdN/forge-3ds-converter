@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import traceback
+import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -27,16 +28,25 @@ NATIVE = ROOT / 'Source/platforms/3ds'
 sys.path.insert(0, str(HERE))
 
 WORK = ISO = JOBS = SEEN = ARCHIVES = TOOLS = None
+ROOM = 128  # MiB that the writer of data.twilight may hold of it
 COUNTS = {}  # by path, whether reads() names it
 # The converter's own programs. A folder of ready ones (Tools/converter/twilight_tools.py)
 # takes the place of the compiler on a computer that has none.
 MODEL_PROGRAMS = 'decode', 'inspect', 'etc-encoder', 'mesh_levels', 'cook_models'
 READY = *MODEL_PROGRAMS, 'image_bank_build', 'data_twilight'
+# With that folder comes the library (forge_core.py) and here lie the lists of fewer
+# triangles that are known already, which it needs to finish a model by itself.
+KNOWN = HERE / 'known_levels.zlib'
 WINDOWS = os.name == 'nt'
 
 
 def program(folder, name):
     return Path(folder) / (name + '.exe' * WINDOWS)
+
+
+def tool(name):
+    """One of the converter's programs where it is run from: ready ones stay where they are."""
+    return program(TOOLS or WORK / 'tools', name)
 
 
 def end_with_this_process():
@@ -111,7 +121,7 @@ def sum_of(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def start(work, iso, jobs, tools=None):
+def start(work, iso, jobs, tools=None, room=ROOM):
     """Prepares a process for steps. From here on it notes every file it reads
     or looks for, every folder it lists and every program and file it hands to
     another program; the compiler adds the headers."""
@@ -119,8 +129,8 @@ def start(work, iso, jobs, tools=None):
     # of a run that was killed went on writing in the folder of the next one.
     end = end_with_this_process()
     threading.Thread(target=lambda: (multiprocessing.parent_process().join(), end()), daemon=True).start()
-    global WORK, ISO, JOBS, SEEN, TOOLS
-    WORK, ISO, JOBS, SEEN, TOOLS = Path(work), Path(iso), jobs, set(), tools and Path(tools)
+    global WORK, ISO, JOBS, SEEN, TOOLS, ROOM
+    WORK, ISO, JOBS, SEEN, TOOLS, ROOM = Path(work), Path(iso), jobs, set(), tools and Path(tools), room
     tempfile.tempdir = str(WORK / 'tmp')
     if WINDOWS:  # what cannot be removed yet goes with the folder at the end
         tempfile.TemporaryDirectory = functools.partial(tempfile.TemporaryDirectory, ignore_cleanup_errors=True)
@@ -140,12 +150,26 @@ def start(work, iso, jobs, tools=None):
             return
         SEEN.update(os.path.abspath(os.fsdecode(path)) for path in found)
     sys.addaudithook(note)
-    if TOOLS:  # these two are compiled where they are used
+    if TOOLS:
+        library()
+        # these two are compiled where they are used
         import j3d_native_textures
         import native_image_bank
         # Run without the .exe of its name, which Windows adds.
         j3d_native_textures.build_decoder = lambda _, output: shutil.copy2(program(TOOLS, 'decode'), program(output.parent, output.name))
         native_image_bank.converter = lambda _: program(TOOLS, 'image_bank_build')
+
+
+def library():
+    """The converter's library, with what it knows, if it runs here: some computers
+    stop a program that they have not seen. Without it the programs do its work."""
+    import forge_core
+    try:
+        forge_core.load(TOOLS)
+    except OSError as error:
+        print(f'Without the library: {error}', file=sys.stderr, flush=True)
+    if forge_core.ready() and KNOWN.is_file():
+        forge_core.known(zlib.decompress(KNOWN.read_bytes()))
 
 
 def headers():
@@ -171,7 +195,7 @@ def reads(wrote):
     folders = {os.path.abspath(p) for p in sys.path}
     library = sysconfig.get_path('stdlib') + os.sep
     own = {str(ISO), *map(str, wrote)}
-    beside = tuple(str(WORK / name) + os.sep for name in ('tmp', 'bare', 'packs'))
+    beside = tuple(str(WORK / name) + os.sep for name in ('tmp', 'bare', 'packs', 'ready'))
     paths = [p for p in paths if p not in own and p not in folders and not p.startswith(beside)]
     for p in paths:
         if p not in COUNTS:
@@ -184,8 +208,17 @@ class RejectedBank(RuntimeError):
     """The key and diagnostic travel back to the parent process for one rebuild."""
 
 
+class Part(float):
+    """How far a step is, 0 to 1: what comes through the pipe before its result."""
+
+
+tell = lambda part: None  # Part
+
+
 def serve(pipe, *common):
     """A process for steps: does those that come through the pipe until it closes."""
+    global tell
+    tell = pipe.send
     start(*common)
     while True:
         try:
@@ -225,19 +258,10 @@ def programs(made):
     return None, [WORK / 'tools' / path.name for path in made]
 
 
-def ready(names):
-    """The programs of TOOLS, in the place of those a step would compile."""
-    for name in names:
-        shutil.copy2(program(TOOLS, name), WORK / 'tmp')
-    return programs([program(WORK / 'tmp', name) for name in names])
-
-
 def converters(codec):
     """The programs that decode, encode and check a model's bank, make its lists
     of fewer triangles and make the ready model. The same sources give the same
     bytes, so a bank stays when they were compiled again for nothing."""
-    if TOOLS:
-        return ready(MODEL_PROGRAMS)
     from compile_native_assets import build_encoder, tools
     from cook_models import cooker
     from native_mesh_levels import build
@@ -250,8 +274,6 @@ def converters(codec):
 
 def writer(lz4):
     """data_twilight.cpp."""
-    if TOOLS:
-        return ready(['data_twilight'])
     sources = [HERE / 'data_twilight.cpp', *(NATIVE / name for name in ('runtime/data_file.cpp', 'runtime/resource_archive.cpp', 'native/game_source.cpp'))]
     with tempfile.TemporaryDirectory() as folder:
         target = Path(folder) / 'data_twilight'
@@ -260,20 +282,65 @@ def writer(lz4):
         return programs([target])
 
 
+def pack_of(work, key):
+    """A ready model on its way to data.twilight, both parts of it."""
+    return work / 'ready' / (key + '.pack')
+
+
+def pack(key):
+    return pack_of(WORK, key)
+
+
+def keep(key, original, bank):
+    """Where a bank goes, and what its report row says of it. The library knows which lists of
+    fewer triangles the models of the game get: then the ready model stays, packed as
+    data.twilight has it. If not, the bank, for the steps that look for them."""
+    import forge_core
+    answer, why, packed = forge_core.ready_model(key, original, bank) or (forge_core.UNKNOWN, None, None)
+    if answer == forge_core.UNKNOWN:
+        shared(WORK / 'banks' / (key + '.dna'), bank)
+        return {}
+    if why:
+        return dict(finished=True, refused=why)
+    shared(pack(key), packed)
+    return dict(finished=True)
+
+
 def archives():
     """The converter of models; it remembers what this process has converted."""
     global ARCHIVES
     if not ARCHIVES:
+        import forge_core
         from compile_native_assets import Archives
-        ARCHIVES = Archives(open(ISO, 'rb'), program(WORK / 'tools', 'decode'), None, WORK / 'banks', etc=program(WORK / 'tools', 'etc-encoder'), compact=True)
+        whole = forge_core.ready()
+        ARCHIVES = Archives(open(ISO, 'rb'), tool('decode'), None, keep if whole else WORK / 'banks', etc=tool('etc-encoder'), compact=True,
+                            there=(lambda key: pack(key).is_file()) if whole else (lambda key: False))
     return ARCHIVES
 
 
+def forms(rows):
+    """The rows with a bank: a model's own, or those of each that lends it images."""
+    return [form for row in rows for form in (row, *row.get('variants', ())) if form.get('bank_key')]
+
+
+def short(form):
+    """What the rest of the run needs of a finished model's row. How it was made is only
+    known to the first who does."""
+    if not form.get('finished'):
+        return form
+    out = {name: form[name] for name in ('archive', 'model', 'provider', 'status', 'source_sha256', 'bank_key', 'bytes', 'finished', 'refused') if form.get(name)}
+    if form.get('stage_dependencies'):
+        out['stage_dependencies'] = [dict(slot=one['slot']) for one in form['stage_dependencies']]
+    if 'variants' in form:
+        out['variants'] = [short(one) for one in form['variants']]
+    return out
+
+
 def archive(name):
-    """The banks of one archive's models; its report rows."""
-    rows = archives().rows(name)
-    keys = {r['bank_key'] for row in rows for r in (row, *row.get('variants', ())) if r.get('bank_key')}
-    return rows, [WORK / 'banks' / (key + '.dna') for key in sorted(keys)]
+    """The banks of one archive's models, or the ready models; its report rows."""
+    rows = [short(row) for row in archives().rows(name)]
+    made = {pack(form['bank_key']) if form.get('finished') else WORK / 'banks' / (form['bank_key'] + '.dna') for form in forms(rows) if not form.get('refused')}
+    return rows, sorted(made)
 
 
 def inspect(rows):
@@ -281,7 +348,7 @@ def inspect(rows):
     own reader. A step of its own: every change of the renderer changes that
     program, and none changes a bank."""
     for name, made in rows.items():
-        archives().inspect(program(WORK / 'tools', 'inspect'), WORK / 'banks', name, made)
+        archives().inspect(tool('inspect'), WORK / 'banks', name, made)
     return None, []
 
 
@@ -293,7 +360,7 @@ def levels(name, banks):
     with open(ISO, 'rb') as disc, tempfile.TemporaryDirectory() as folder:
         lines, rows = maker.ask(disc, maker.read_fst(disc), name, {key: one for key, (*one, _) in banks.items()}, folder)
         if lines:
-            rows |= maker.run(program(WORK / 'tools', 'mesh_levels'), WORK / 'bare', lines)
+            rows |= maker.run(tool('mesh_levels'), WORK / 'bare', lines)
     made = []
     for key, (*_, total) in banks.items():
         bare = patient((WORK / 'bare' / (key + '.dna')).read_bytes)
@@ -335,7 +402,7 @@ def models(report, banks):
     from cook_models import cook
     output, packs = WORK / 'models', WORK / 'packs'
     empty(output)
-    result = cook(packs, ISO, [report], output, JOBS, program(WORK / 'tools', 'cook_models'))
+    result = cook(packs, ISO, [report], output, JOBS, tool('cook_models'))
     # The banks may be another folder's, where somebody else is at work.
     if sum_of({path.stem: hashlib.sha256(path.read_bytes()).hexdigest() for path in packs.iterdir()}) != banks:
         raise RuntimeError('a bank changed while the ready models were made; run it again')
@@ -350,16 +417,40 @@ def unfinished(output, work):
     return Path(f'{output}.{sum_of(str(work))[:8]}.part')
 
 
-def file(plan, output, parts):
-    """data.twilight, checked before it takes its name; `parts` is the sum of what goes in."""
-    writer, fresh = str(program(WORK / 'tools', 'data_twilight')), unfinished(output, WORK)
+def run_writer(mode, *arguments, share=None):
+    """data_twilight, from the folder of its file, for the game's reader takes a short name
+    only. share: (from, to) of the step, which its lines of progress go over. Its last line."""
+    path, *rest = arguments
+    line = ''
+    with tempfile.TemporaryFile('w+') as wrong:
+        with subprocess.Popen([str(tool('data_twilight')), mode, *rest], cwd=path, stdout=subprocess.PIPE, stderr=wrong, text=True) as writer:
+            for line in writer.stdout:
+                if line.startswith('progress '):
+                    if share:
+                        tell(Part(share[0] + (share[1] - share[0]) * int(line[9:]) / 100))
+                else:
+                    print(line, end='', flush=True)
+        wrong.seek(0)
+        if writer.returncode:
+            raise RuntimeError(wrong.read().strip() or f'the writer stopped ({writer.returncode})')
+    return line
+
+
+def file(plan, output, parts, known):
+    """data.twilight, checked before it takes its name; `parts` is the sum of what goes in.
+    known: of the file that this disc gives, the sum of the part that names every block of
+    it by its own. If this is that one, to read it again is enough; if not, all of it is
+    compared with the disc."""
+    fresh = unfinished(output, WORK)
     fresh.unlink(missing_ok=True)
     try:
-        for mode in ('build', 'check'):
-            # From its folder: the reader of the file takes a short name only.
-            done = subprocess.run([writer, mode, plan, fresh.name, str(JOBS)], cwd=fresh.parent, stderr=subprocess.PIPE, text=True)
-            if done.returncode:
-                raise RuntimeError(done.stderr.strip() or f'the writer stopped ({done.returncode})')
+        folder, name = fresh.parent, fresh.name
+        run_writer('build', folder, plan, name, str(JOBS), str(ROOM), share=(0, .9))
+        done = run_writer('verify', folder, name, share=(.9, 1)).split()
+        if known and done[1] == known:
+            print('Every byte is the one that this disc gives', flush=True)
+        else:
+            run_writer('check', folder, plan, name, str(JOBS))
         # On the disk before it has its name, or a power cut leaves half of it there.
         with fresh.open('r+b') as written:
             try:

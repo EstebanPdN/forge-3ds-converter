@@ -63,7 +63,8 @@ function convertSave(id, source) {
   })
 }
 
-function convert(id, source) {
+function convert(id, source, memory) {
+  if (!['automatic', 'balanced', 'low', 'fast'].includes(memory)) memory = 'automatic'
   if (running || updating || !Object.hasOwn(ports, id)) return
   const port = ports[id]
   resultPath = undefined
@@ -80,7 +81,7 @@ function convert(id, source) {
   const work = path.join(app.getPath('userData'), 'zeldatp')
   const log = path.join(work, 'conversion.log')
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
-    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_WORK:work, FORGE_VERSION:version()}})
+    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_MEMORY:memory, FORGE_WORK:work, FORGE_VERSION:version()}})
   const awake = powerSaveBlocker.start('prevent-app-suspension')
   let failure = '', complete, hasLog = false
   child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
@@ -90,6 +91,10 @@ function convert(id, source) {
     try { event = JSON.parse(line) } catch { return }
     if (event.event === 'complete') { complete = event; return }
     if (event.event === 'error') { failure = event.message; hasLog = event.hasLog; return }
+    if (event.event === 'memory') {
+      send({memory:event.message || '', workers:event.workers})
+      return
+    }
     if (event.phase === 'cartridge') {
       if (id === 'zeldatp' && event.completed >= 2 && event.completed < 99) stopFile = path.join(work, 'stop.request')
       else stopFile = undefined
@@ -102,7 +107,7 @@ function convert(id, source) {
     powerSaveBlocker.stop(awake)
     if (code === 0 && complete?.output === output) {
       resultPath = output
-      send({done:true, bytes:complete.bytes})
+      send({done:true, bytes:complete.bytes, region:complete.region})
     } else {
       if (id === 'zeldatp' && (hasLog || !failure) && fs.existsSync(log)) resultPath = log
       send({error:readableError(failure || 'The conversion process stopped unexpectedly.', port), log:Boolean(resultPath)})
@@ -112,7 +117,7 @@ function convert(id, source) {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
-  window = new BrowserWindow({width:530,height:480,useContentSize:true,resizable:false,
+  window = new BrowserWindow({width:752,height:534,useContentSize:true,resizable:false,
     maximizable:false,fullscreenable:false,backgroundColor:'#181915',title:'Forge Store · 3DS ROM Converter',
     icon:path.join(__dirname,'ui','icon.png'),
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true}})
@@ -127,13 +132,13 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('ports', () => ports)
   ipcMain.handle('version', version)
-  ipcMain.handle('choose', async (_, id) => {
+  ipcMain.handle('choose', async (_, id, memory) => {
     if (running || updating || !Object.hasOwn(ports, id)) return
     const port = ports[id]
     const choice = await dialog.showOpenDialog(window,{properties:['openFile'],
       title:'Choose ' + port.name + ' game data', buttonLabel:'Open',
       filters:[{name:port.system + ' game image',extensions:port.extensions}]})
-    if (!choice.canceled) convert(id, choice.filePaths[0])
+    if (!choice.canceled) convert(id, choice.filePaths[0], memory)
   })
   ipcMain.handle('save', async (_, id) => {
     if (running || updating || !Object.hasOwn(ports, id) || !ports[id].save) return
@@ -141,9 +146,9 @@ app.whenReady().then(() => {
       message:'native-card0.bin, in 3ds/DuskLight/saves on your SD card', filters:[{name:'Save data',extensions:ports[id].save}]})
     if (!choice.canceled) convertSave(id, choice.filePaths[0])
   })
-  ipcMain.on('drop', (_, id, file) => {
+  ipcMain.on('drop', (_, id, file, memory) => {
     if (Object.hasOwn(ports, id) && isSave(ports[id], file)) convertSave(id, file)
-    else convert(id, file)
+    else convert(id, file, memory)
   })
   ipcMain.handle('stop-conversion', () => {
     if (!running || !stopFile) return false

@@ -42,7 +42,7 @@ def run_engine(engine, work, iso, output, errors):
     reason = None
     with subprocess.Popen(
             [sys.executable, '-IB', '-X', 'utf8', engine / 'Tools/3ds/data_twilight.py', '--iso', iso, '--output', output, '--work', work,
-             '--tools', engine / 'programs', '--jobs', '6', '--progress-json'],
+             '--tools', engine / 'programs', '--memory', os.environ.get('FORGE_MEMORY', 'automatic'), '--progress-json'],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding='utf-8', errors='replace') as child:
         for line in child.stdout:
             try:
@@ -53,6 +53,8 @@ def run_engine(engine, work, iso, output, errors):
                 errors.write(line)
             elif event.get('event') == 'error':
                 reason = event['message']
+            elif event.get('event') == 'memory':
+                print(line, end='', flush=True)
             elif event.get('event') == 'progress':
                 print(f"{time.strftime('%H:%M:%S')} {event['completed']}% {event['message']}", file=errors)
                 print(line, end='', flush=True)
@@ -63,7 +65,7 @@ def run_engine(engine, work, iso, output, errors):
 
 
 def convert(port, source, output):
-    if os.path.lexists(output):
+    if os.path.lexists(output) and not (port == 'minish' and output.exists() and source.samefile(output)):
         raise FileExistsError('The output already exists.')
     last = None
 
@@ -74,7 +76,16 @@ def convert(port, source, output):
             emit('progress', 'cartridge', state[1], 100, phase)
             last = state
 
-    if port == 'mk64':
+    region = None
+    if port == 'minish':
+        from prepare import minish
+        region = minish(source, output, report)
+    elif port == 'windwaker':
+        from prepare import windwaker
+        from gamecube import gamecube_iso
+        with gamecube_iso(port, source, report) as iso:
+            region = windwaker(iso, output, report)
+    elif port == 'mk64':
         from mk64 import core
         core.convert(source, output, report)
     elif port == 'zeldatp':
@@ -103,7 +114,7 @@ def convert(port, source, output):
     else:
         raise ValueError('Unknown game.')
     size = output.stat().st_size
-    emit('complete', 'complete', size, size, 'Game data verified', output=str(output), bytes=size)
+    emit('complete', 'complete', size, size, 'Game data verified', output=str(output), bytes=size, region=region)
 
 
 if __name__ == '__main__':

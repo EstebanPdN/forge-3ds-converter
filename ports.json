@@ -23,5 +23,32 @@
     "support": "European Nintendo DS ROM · ASMP, revision 0",
     "output": "data.sm64ds", "sd": "/3ds/sm64ds/",
     "logo": "art/sm64ds-logo.webp", "art": "art/sm64ds-art.webp"
+  },
+  "minish": {
+    "name": "The Minish Cap",
+    "system": "Game Boy Advance",
+    "input": "GBA ROM",
+    "extensions": [
+      "gba"
+    ],
+    "support": "USA or Europe · Verifies your ROM and makes an unchanged copy for your SD card.",
+    "output": "minish.gba",
+    "sd": "/3ds/The Minish Cap 3DS/",
+    "logo": "art/minish-logo.webp",
+    "art": "art/minish-art.webp"
+  },
+  "windwaker": {
+    "name": "The Wind Waker",
+    "system": "GameCube",
+    "input": "ISO or RVZ",
+    "extensions": [
+      "iso",
+      "rvz"
+    ],
+    "support": "USA (GZLE01) or Europe (GZLP01) · Revision 0 · Use the matching regional build.",
+    "output": "data.waker",
+    "sd": "/3ds/WindWaker/",
+    "logo": "art/windwaker-logo.webp",
+    "art": "art/windwaker-art.webp"
   }
 }

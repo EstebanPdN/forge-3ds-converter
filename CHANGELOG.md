@@ -1,5 +1,13 @@
 # Version history
 
+## [v2.4](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.4)
+
+- Twilight Princess 3D prepares models and textures with less RAM. On my Mac, converting the European ISO took 50 seconds with Automatic, down from 5 minutes and 10 seconds in v2.3. Peak memory for the conversion went from 1,653 MiB to 443 MiB. Times vary by computer.
+- Choose Automatic, Low RAM, Balanced or Fast. The converter lets you know when it slows down to save memory.
+- The Wind Waker now makes `data.waker` from your USA or European disc and tells you which regional build to use.
+- The Minish Cap checks your USA or European ROM and prepares a copy for your SD card. The game reads the original bytes.
+- The converter version stays visible during conversion. I also fixed a crash when cancelling an update.
+
 ## [v2.3](https://github.com/EstebanPdN/forge-3ds-converter/releases/tag/v2.3)
 
 - Twilight Princess 3D adjusts parallel work to available memory. On Linux it gives priority to other apps, limits distant models to two workers and expands RVZ files outside the system temporary folder.

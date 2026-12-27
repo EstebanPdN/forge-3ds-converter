@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest">Download</a> ·
+  <a href="https://estebanpdn.github.io/forge-converter.html#online">Convert online</a> ·
   <a href="#supported-games">Supported games</a> ·
   <a href="#using-the-converter">Installation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -18,7 +19,7 @@
   <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing Twilight Princess 3D, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
 </p>
 
-Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. Conversion runs offline.
+Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. The app works offline. You can also [convert in your browser](https://estebanpdn.github.io/forge-converter.html#online). Your game stays on your device.
 
 ## Supported games
 
@@ -28,8 +29,20 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
 | Super Mario 64 3DS | European Super Mario 64 DS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
+| The Minish Cap | Unmodified USA or European Game Boy Advance ROM | `minish.gba` (verified copy) | `/3ds/The Minish Cap 3DS/` |
+| The Wind Waker | GameCube revision 0, USA (`GZLE01`) or Europe (`GZLP01`), ISO or RVZ | `data.waker` | `/3ds/WindWaker/` |
 
 Check your port's installation guide for the files its particular build needs.
+
+The Minish Cap already reads your original ROM. You can use any filename ending in `.gba`. The converter checks the ROM and makes an identical copy. If it already has the right name, the app just verifies it.
+
+The Wind Waker needs the build for the region of your disc. Allow 1.6 GB of free space for the output, plus 1.4 GiB for an RVZ. The converter does not include the port or the game.
+
+### Memory and phones
+
+I recommend **Automatic**. The desktop app checks available RAM and limits parallel work. **Low RAM** processes one part at a time, **Balanced** uses up to four workers and **Fast** uses more CPU and memory when available. A message explains when the converter slows down.
+
+Browsers can report a rough memory estimate or none at all. The page starts with one worker on phones and tablets. Use a regular window, keep the tab in front, and save the result before leaving. Closing the tab stops the conversion. For large discs or a device that keeps closing the tab, use the desktop app.
 
 ### Twilight Princess 3D
 
@@ -41,7 +54,7 @@ Check your port's installation guide for the files its particular build needs.
 
 **Your disc decides the languages.** The European disc (`GZ2P01`) has five, English, German, French, Spanish and Italian, and the game follows the language of your console. The USA disc (`GZ2E01`) is in English only.
 
-Allow 5 GB of free space, plus 1.4 GiB for an RVZ. Version 2.3 adjusts the work to the memory available. Conversion can take longer on a busy computer. If memory runs low, close other applications before resuming. During model conversion, choose **Stop and resume later** to pause. Choose the same disc image to continue from the last verified steps. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
+Allow 5 GB of free space, plus 1.4 GiB for an RVZ. Version 2.4 adjusts the work to the memory available. Conversion can take longer on a busy computer. If memory runs low, close other applications before resuming. During model conversion, choose **Stop and resume later** to pause. Choose the same disc image to continue from the last verified steps. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
 
 ## Using the converter
 
@@ -76,13 +89,15 @@ npm test
 npm run build -- mac-arm64
 ```
 
-Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`. The artwork that is not in those packages, `ui/art/zeldatp-logo.png` and `ui/art/zeldatp-art.jpg`, belongs to its owners and is not in this repository; put your own there.
+Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`. Supply the missing images in `ui/art/` before building. See `ports.json` for each logo and illustration. Each port also needs an icon named after its key with a `.webp` extension. The Minish Cap and The Wind Waker artwork is listed in the [site credits](https://github.com/EstebanPdN/estebanpdn.github.io/blob/main/docs/ASSET-CREDITS.md).
 
 RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/tag/v1.4.4). Its license notices are in `third_party/nodtool/` and in each desktop package. Credits for the cartridge engines are included with the bundled backends.
 
 ## Twilight Princess 3D engine
 
 `engines/zeldatp/` contains the game's converter with desktop-specific changes. See the origin, local changes and SHA-256 of each file in `engines/zeldatp/SOURCES.txt`. Its native programs for each system are in `engines/zeldatp/programs/`.
+
+See `native/build.py` for the optimized Twilight library and writer. The Wind Waker packer is distributed as a standalone tool for each platform in `engines/windwaker/`. It builds data from your own disc.
 
 ## Development
 

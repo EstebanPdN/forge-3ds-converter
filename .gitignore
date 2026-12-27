@@ -9,3 +9,5 @@ ui/art/worms-*.webp
 
 Build/
 __pycache__/
+ui/art/windwaker*
+ui/art/minish*

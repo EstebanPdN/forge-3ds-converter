@@ -8,7 +8,7 @@ from fractions import Fraction as F
 from collections import deque
 from functools import lru_cache
 from itertools import permutations
-import hashlib
+from forge_core import sum_of
 from j3d_native_geometry import ALONE,Unsupported,need,vertex_alphas,vertex_colours
 from j3d_material_source import materials
 from native_material_pack import compile_materials,COMPARE
@@ -1028,7 +1028,7 @@ def fog_in_one_draw(data,source,compile_one,record,row):
     room twice costs more than its fog is worth (Diababa's: 23169 of its
     29403 indices)."""
     alphas,colours=vertex_alphas(data,source['source_material']),vertex_colours(data,source['source_material'])
-    black={'black_konst0':True} if source['source_material'] in BLACK_KONST0.get(hashlib.sha256(data).hexdigest(),()) else {}
+    black={'black_konst0':True} if source['source_material'] in BLACK_KONST0.get(sum_of(data),()) else {}
     # An alpha or a colour that is the same in every vertex is a constant. All
     # of them, each alone: with more constants a program may need more stages.
     alpha=next(iter(alphas)) if len(alphas)==1 else None;colour=next(iter(colours)) if len(colours)==1 else (None,)*3
@@ -1519,6 +1519,6 @@ def converted(data,deriving,*,allow_normalized_arithmetic=False,specialize_initi
         rows.append(row)
     packed=compile_materials(records) if records else None
     image_pairs,unread=pairs.receipt(rows)
-    return packed,{'source_sha256':hashlib.sha256(data).hexdigest(),'records':records,'materials':rows,'image_pairs':image_pairs,'unread_images':unread,'rendering_ready':False,
+    return packed,{'source_sha256':sum_of(data),'records':records,'materials':rows,'image_pairs':image_pairs,'unread_images':unread,'rendering_ready':False,
         'scope':('Parameterized native fragment templates; unsigned color inputs require native scene/animation producers. ' if preserve_color_parameters else 'Initial native fragment snapshots only. ')+
             'Normalized arithmetic explicitly selected; original integer precision, vertex lighting, texgen, samplers, fog parameters and animation unresolved.'}

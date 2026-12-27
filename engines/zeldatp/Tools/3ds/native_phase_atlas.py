@@ -1,5 +1,5 @@
 """Offline conversion of the scrolling two-image sun mask to one L8 atlas."""
-from hashlib import sha256
+from forge_core import sum_of
 from math import floor
 
 # The declaration, texture slots, geometry footprint and channel swizzles are
@@ -8,7 +8,7 @@ SUN_SHA = 'c5b7269c8791d72255ee961b47d25fa61aff892573395c148915616b7bce613b'
 
 
 def sun_source(data):
-    return sha256(data).hexdigest() == SUN_SHA
+    return sum_of(data) == SUN_SHA
 
 
 def i4(bti):

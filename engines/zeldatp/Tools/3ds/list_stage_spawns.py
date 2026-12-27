@@ -13,6 +13,8 @@ from pathlib import Path
 import re
 import struct
 
+import forge_core
+
 
 def be32(data, at):
     return struct.unpack_from('>I', data, at)[0]
@@ -73,6 +75,9 @@ def yaz0(data):
     size = be32(data, 4)
     if size > 64 << 20:
         raise ValueError('Archive exceeds the expanded size limit')
+    made = forge_core.yaz0(data)
+    if made is not None:
+        return made
     out = bytearray()
     at = 16
     while len(out) < size:

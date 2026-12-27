@@ -1,12 +1,12 @@
 """Offline proof for the shared yellow notice cursor."""
-import hashlib
+from forge_core import sum_of
 import struct
 
 YELLOW = '74e9e07d0c6304efda3ad00e4ddb2d7f40da7c00a387902b69d78cc30764e39b'
 
 
 def yellow(data):
-    return hashlib.sha256(data).hexdigest()==YELLOW
+    return sum_of(data)==YELLOW
 
 
 def prepare_mask(bti):

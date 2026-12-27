@@ -15,6 +15,8 @@ ones there are twice. Only places that every program of the draw reads as they
 are stored, with images that repeat on that axis, are moved; a draw that stays
 under FAR keeps its bytes.
 """
+from forge_core import Points, span
+
 COUNTED = 32768 # texels: a place further from zero stands still
 FAR = 16384  # texels of the first level: half of what the PICA counts
 CELL = 32    # repeats; even, for the images that mirror
@@ -66,9 +68,11 @@ def movable(sources, plan, records, sizes, patterns=()):
 def bring_back(mesh, axes):
     """Moves the far triangles of a mesh; how many. axes: as movable gives them."""
     vertices, indices = mesh['vertices'], mesh['indices']
-    far = [k for k, texels in axes.items() if max(abs(v['uv'][k[0]][k[1]]) for v in vertices)*texels > FAR]
+    reach = {place: span(vertices, place) for place in {place for place, _ in axes}}
+    far = [(place, axis) for (place, axis), texels in axes.items() if max(-reach[place][2*axis], reach[place][2*axis+1])*texels > FAR]
     if not far:
         return 0
+    vertices = list(vertices)
     moved, lookup, points, triangles = 0, {}, [], []
     for start in range(0, len(indices), 3):
         corners = indices[start:start+3]
@@ -89,7 +93,7 @@ def bring_back(mesh, axes):
                     vertex = dict(vertex, uv=uv)
                 points.append(vertex)
             triangles.append(lookup[key])
-    mesh['vertices'], mesh['indices'] = points, triangles
+    mesh['vertices'], mesh['indices'] = Points.of(points), triangles
     return moved
 
 
@@ -98,8 +102,8 @@ def farthest(meshes, sources, plan, records, sizes):
     reach, most = {}, 0
     for mesh in meshes:
         for place in range(3):
-            for axis in (0, 1):
-                reach[mesh['id'], place, axis] = max(abs(v['uv'][place][axis]) for v in mesh['vertices'])
+            left, right, top, bottom = span(mesh['vertices'], place)
+            reach[mesh['id'], place, 0], reach[mesh['id'], place, 1] = max(-left, right), max(-top, bottom)
     for part in plan['parts']:
         generators = sources[part['material'] & 0xffff]['generators']
         for unit, coordinate in enumerate(plan['uniforms'][part['uniform_slot']].get('coordinates', ())):

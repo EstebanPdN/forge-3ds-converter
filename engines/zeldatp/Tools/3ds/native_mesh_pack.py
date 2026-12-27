@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare version1 native mesh packs on the Mac; no source-command payloads."""
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import struct
 import zlib
+import forge_core
 
 MAGIC=b'DUSKPN01'
 VERTEX=struct.Struct('<12f12B')
@@ -32,8 +34,10 @@ def vector(value,count,bound,label='attribute'):
 def mesh_bytes(mesh):
     if not isinstance(mesh,dict) or set(mesh)-{'id','vertices','indices'}:raise ValueError('Unknown mesh field')
     identifier=integer(mesh['id'],1,0xffffffff);vertices=mesh['vertices'];indices=mesh['indices']
-    if not isinstance(vertices,list) or not 1<=len(vertices)<=65536:raise ValueError('Native vertex count')
-    if not isinstance(indices,list) or not 1<=len(indices)<=65535 or len(indices)%3:raise ValueError('Native triangle index count')
+    if not isinstance(vertices,(list,forge_core.Points)) or not 1<=len(vertices)<=65536:raise ValueError('Native vertex count')
+    if not isinstance(indices,(list,array)) or not 1<=len(indices)<=65535 or len(indices)%3:raise ValueError('Native triangle index count')
+    made=forge_core.mesh(vertices,indices)
+    if made:return identifier,len(vertices),len(indices),*made
     vertex_data=bytearray();highest=0;blended=False
     for v in vertices:
         if not isinstance(v,dict) or set(v)-{'position','normal','uv','color','bones','weights'}:raise ValueError('Unknown native vertex field')

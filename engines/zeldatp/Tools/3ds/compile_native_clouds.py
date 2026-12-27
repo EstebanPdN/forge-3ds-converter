@@ -2,13 +2,12 @@
 """Prepare the shared sky layers once, checking each stage for variants."""
 import argparse
 import hashlib
-import struct
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from compile_native_assets import read_fst, stage_images
-from j3d_native_textures import build_decoder, compact_texels, native_rows
+import forge_core
+from j3d_native_textures import build_decoder, compact_texels, decoded, native_rows
 from native_texture_pack import compile_images
 
 
@@ -35,17 +34,15 @@ def convert(iso):
     with TemporaryDirectory() as root:
         folder = Path(root)
         decoder = folder / 'decoder'
-        build_decoder(Path(__file__).resolve().parents[2], decoder)
+        if not forge_core.ready():
+            build_decoder(Path(__file__).resolve().parents[2], decoder)
         for i, data in enumerate(shared, 1):
             if data[:8] != bytes.fromhex('0302004000200000') or data[20:22]!=b'\x01\x01':
                 raise ValueError('Unexpected sky sampler')
-            raw, out = folder / f'{i}.bti', folder / f'{i}.img'
-            raw.write_bytes(data)
-            subprocess.run([decoder, raw, out], check=True)
-            pixels = out.read_bytes()
-            if struct.unpack_from('<6I', pixels) != (0x31474d49, 64, 32, 0, 1, 8192):
+            pixels = decoded(data, decoder, folder, f'cloud-{i}')
+            if len(pixels) != 8192:
                 raise ValueError('Unexpected sky image')
-            fmt, tiled = compact_texels(pixels[24:])
+            fmt, tiled = compact_texels(pixels)
             if fmt != 'la8':
                 raise ValueError('Cloud intensity or alpha missing')
             result.append(dict(id=i, width=64, height=32, format=fmt,

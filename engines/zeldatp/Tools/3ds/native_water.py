@@ -1,6 +1,6 @@
 """Offline water conversion: the verified room models (ROOMS) and every model
 whose material repeats one of their templates (native_indirect.derive)."""
-from hashlib import sha256
+from forge_core import sum_of
 from math import cos, floor, sin, tau
 from struct import unpack_from
 from native_mesh_pack import MOTION_PHASES
@@ -15,7 +15,7 @@ ROOMS = {
 
 
 def recipe(data):
-    return ROOMS.get(sha256(data).hexdigest())
+    return ROOMS.get(sum_of(data))
 
 
 def recipes(data):
@@ -119,7 +119,7 @@ def track_for(spec, block, meshes, bindings, scale=None, crest=False):
     for mesh,entry in zip(meshes,bindings,strict=True):
         if entry['source_shape']!=shape:
             continue
-        vertices=mesh['vertices']
+        vertices=mesh['vertices']=list(mesh['vertices'])
         stride=(len(vertices)*4+15)&~15
         frames=128 if screen else MOTION_PHASES
         result=bytearray(stride*frames)

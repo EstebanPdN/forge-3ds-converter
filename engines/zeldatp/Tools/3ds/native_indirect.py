@@ -25,6 +25,7 @@ whose texture-matrix animation the game producer accepts
 (J3DModel.cpp nativeGameParameters), and returns the same recipe tuples.
 """
 from functools import lru_cache
+from forge_core import sum_of
 from hashlib import sha256
 import struct
 
@@ -242,7 +243,7 @@ def deriving():
 
 
 def derive(data):
-    return _derive(sha256(data).hexdigest(), data)
+    return _derive(sum_of(data), data)
 
 
 # TEX1 names whose image the game replaces with its frame copy when the model

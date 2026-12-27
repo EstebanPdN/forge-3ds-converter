@@ -5,7 +5,7 @@ Run from Tools/3ds with an owner-provided GameCube ISO. Only complete banks
 accepted by the native C++ reader are published. A bank is not a draw test.
 """
 import argparse
-from collections import Counter
+from collections import Counter, OrderedDict
 from hashlib import sha256
 import json
 import os
@@ -16,6 +16,8 @@ import time
 import zlib
 from tempfile import TemporaryDirectory
 
+import forge_core
+from forge_core import sum_of
 from data_twilight_steps import shared, patient, RejectedBank
 from j3d_material_source import materials as source_materials
 from j3d_native_geometry import convert as mesh_bank
@@ -26,8 +28,12 @@ from list_stage_spawns import read_fst, rarc_files, yaz0
 from native_asset_pack import SharedImage, compile_asset, identity, resolve_identity
 from native_deform_map import compile_map, moved, pairs
 import native_far_places
+import native_indirect
+import native_level_light
 import native_pattern_map
 from j3d_native_textures import BLOCKS, archive_key, source_images, tex1_names
+import j3d_native_geometry
+import j3d_native_materials
 from j3d_native_geometry import Unsupported, sections, u16, u32
 import struct
 from native_texture_compression import build_encoder, compile_profile, images_from_pack, ImageIntegrityError
@@ -199,9 +205,28 @@ def inspect(inspector, data, bank, dependencies, expected, digest=None):
         raise ValueError('Native reader disagrees with source ownership')
 
 
+class Scratch:
+    """A temporary folder, there from the first file of it that is asked for: with the
+    library a model needs none, and to make one takes long where something watches the files."""
+
+    def __enter__(self):
+        self.folder = None
+        return self
+
+    def __truediv__(self, name):
+        self.folder = self.folder or TemporaryDirectory()
+        return Path(self.folder.name) / name
+
+    def __exit__(self, *_):
+        if self.folder:
+            self.folder.cleanup()
+
+
 def build_model(data, decoder, inspector, output, *, compact=False, external=None, etc=None, room=False, stage=None, world_mips=True, deformed=()):
     """deformed: the attributes a .bls of the model's archive rewrites (native_deform_map.moved).
-    Without an inspector the bank is for the caller to inspect."""
+    output: a folder, or what takes the bank (its key, the model's file or b'' where the images
+    are of another, the bank) and answers with what to add to the row. Without an inspector the
+    bank is for the caller to inspect."""
     key = identity(data).hex()
     # The GX build's generated world mip levels (j3d_native_world_mips.py):
     # the images first, then the samplers that read them.
@@ -209,9 +234,12 @@ def build_model(data, decoder, inspector, output, *, compact=False, external=Non
     materials, fragments = material_bank(data, allow_normalized_arithmetic=True,
                                         preserve_color_parameters=True, allow_native_temporaries=True,
                                         allow_multipass=True)
-    with TemporaryDirectory() as tmp:
-        images, textures = texture_bank(data, decoder, Path(tmp), external, compact=compact, world_levels=requests,
-                                        pairs=fragments['image_pairs'], unread=fragments['unread_images'])
+    with Scratch() as scratch:
+        # Measured on F_SP108 room 0 (2026-12-15): ETC1 of the decoded
+        # source gives RGB mean square error 9-23 and worst texel 19-47 of
+        # 255; the gate admits up to 32 and 64 (about 33 dB or better).
+        images, textures = texture_bank(data, decoder, scratch, external, compact=compact, world_levels=requests,
+                                        pairs=fragments['image_pairs'], unread=fragments['unread_images'], gate=(64, 32) if etc else None)
     world = None
     if requests:
         world = dict(levels={r['id']: r.get('native_levels', r['mip_levels']) for r in textures['images']},
@@ -228,11 +256,13 @@ def build_model(data, decoder, inspector, output, *, compact=False, external=Non
     document, meshes, geometry = mesh_bank(data, deformed, near=lambda drawn: brought.update(native_far_places.near(drawn, *read, info['patterns'])))
     deform = compile_map(geometry['vertex_sources']) if deformed else b''
     patterns = native_pattern_map.compile_map(info['patterns'], native_pattern_map.equal_images(textures['images'], info['resident_copies']))
-    with TemporaryDirectory() as tmp:
-        work = Path(tmp)
+    more = {}
+    with Scratch() as work:
         texture_bytes = sum(r['native_mip_bytes'] for r in textures['images'])
-        etc_rows = None
-        if etc and images:
+        etc_rows = textures.get('etc_images')
+        if etc_rows:  # made by the library already
+            texture_bytes = sum(r['native_bytes'] for r in etc_rows)
+        elif etc and images:
             # ETC1/ETC1A4 (4 and 8 bits a texel, like the source CMPR) where the
             # stored alpha stays exact and the RGB error stays within the gate;
             # every other image keeps its uncompressed native format.
@@ -244,9 +274,6 @@ def build_model(data, decoder, inspector, output, *, compact=False, external=Non
             # not a picture (native_barrier.castle).
             kept = {r['id'] for r in textures['images'] if r.get('scene_copy') or r.get('barrier')}
             ids = {image['id'] for image in images_from_pack(images)} - kept
-            # Measured on F_SP108 room 0 (2026-12-15): ETC1 of the decoded
-            # source gives RGB mean square error 9-23 and worst texel 19-47 of
-            # 255; the gate admits up to 32 and 64 (about 33 dB or better).
             images, receipt = compile_profile(images, etc, scratch, ids, sha256(images).hexdigest(),
                                               max_rgb_error=64, max_rgb_mse=32)
             etc_rows = [dict(id=r['id'], status=r['status'], native_format=r['native_format'], metrics=r.get('metrics')) for r in receipt['images']]
@@ -256,25 +283,35 @@ def build_model(data, decoder, inspector, output, *, compact=False, external=Non
         shapes = [r['source_shape'] for r in info['source_correspondence']]
         payload = compile_asset(data, meshes, images or b'', materials, wire, shapes, dependencies=dependencies, deform=deform, patterns=patterns)
         expected = dict(source_shapes=shapes, parts=len(plan['parts']), deformed_meshes=len(geometry.get('vertex_sources', ())), pattern_units=len(info['patterns']))
-        bank = work / (bank_key + '.dna')
         if inspector:
+            bank = work / (bank_key + '.dna')
             bank.write_bytes(payload)
             inspect(inspector, data, bank, dependencies, expected)
-        if output:
-            shared(output / bank.name, payload)  # another process may convert the same model
+        if callable(output):
+            more = output(bank_key, b'' if dependencies else data, payload)
+        elif output:
+            shared(output / (bank_key + '.dna'), payload)  # another process may convert the same model
     return dict(status='validated', source_sha256=key, bank_key=bank_key,
                 stage_dependencies=[{'slot':i,'sha256':sha256(b).hexdigest()} for i,b in dependencies if not isinstance(b,SharedImage)],
-                share_dependencies=[{'slot':i,'share_slots':list(b.share_slots),'share_sha256':b.share_sha256.hex()} for i,b in dependencies if isinstance(b,SharedImage)], native_sha256=sha256(payload).hexdigest(),
-                size=len(payload), parts=len(shapes), expected=expected, compact=compact, deform_bytes=len(deform),
+                share_dependencies=[{'slot':i,'share_slots':list(b.share_slots),'share_sha256':b.share_sha256.hex()} for i,b in dependencies if isinstance(b,SharedImage)],
+                native_sha256=None if more.get('finished') else sha256(payload).hexdigest(),
+                bytes=len(data), size=len(payload), parts=len(shapes), expected=expected, compact=compact, deform_bytes=len(deform),
                 pattern_units=len(info['patterns']), pattern_refused=info['patterns_refused'],
                 texture_bytes=texture_bytes, etc_images=etc_rows,
                 world_mip_images=sum(1 for r in textures['images'] if r.get('generated_levels')), requirements=plan['requirements'],
                 approximations=sorted({a for row in fragments['materials'] for a in row.get('approximations', [])}),
                 resampled_images=sum(1 for r in textures['images'] if r.get('resampled')),
                 paired_images=len(fragments['image_pairs']), near_triangles=sum(brought.values()),
-                farthest_texel=round(native_far_places.farthest(document['meshes'], *read)),
+                farthest_texel=None if callable(output) else round(native_far_places.farthest(document['meshes'], *read)),
                 scene_inputs_to_check_at_draw=sorted(set(plan['requirements']) & {'lighting', 'fog'}),
-                rendered=False)
+                rendered=False, **more)
+
+
+def forget_models():
+    """What the converter remembers of the last models holds all of them: not from one archive to the next."""
+    for remembered in (j3d_native_geometry.vertex_alphas, j3d_native_geometry.vertex_colours, j3d_native_geometry.programs, j3d_native_geometry.finished,
+                       j3d_native_geometry.shaped, j3d_native_materials.converted, native_indirect._derive, native_level_light.raster_alpha, sum_of):
+        remembered.cache_clear()
 
 
 class Archives:
@@ -283,13 +320,14 @@ class Archives:
     A conversion is remembered under everything that goes into it, so neither
     the order of the archives nor the process that takes one changes a byte."""
 
-    def __init__(self, disc, decoder=None, inspector=None, output=None, *, etc=None, compact=False, world_mips=True, stage=None, inventory=False):
-        """stage: the named stage objects take their images from; inventory: plans only."""
+    def __init__(self, disc, decoder=None, inspector=None, output=None, *, etc=None, compact=False, world_mips=True, stage=None, inventory=False, there=lambda key: False):
+        """stage: the named stage objects take their images from; inventory: plans only.
+        there: whether a bank of this key is made already, by anyone."""
         self.disc, self.files = disc, read_fst(disc)
-        self.stage, self.inventory = stage, inventory
+        self.stage, self.inventory, self.there = stage, inventory, there
         self.options = dict(decoder=decoder, inspector=inspector, output=output, etc=etc, compact=compact, world_mips=world_mips)
         self.stages = sorted(k.split('/')[3] for k in self.files if k.startswith('/res/Stage/') and k.endswith('/STG_00.arc'))
-        self.stage_cache, self.done, self.inspected = {}, {}, set()
+        self.stage_cache, self.stage_names, self.done, self.inspected = OrderedDict(), {}, {}, set()
 
     def names(self):
         """Every archive: the collection and file select screens draw two models
@@ -301,10 +339,23 @@ class Archives:
         if stage not in self.stage_cache:
             images = stage_images(self.disc, self.files, '/res/Stage/' + stage + '/R00_00.arc')
             self.stage_cache[stage] = images, images_key(images)
+            # The archives of a stage come together. Those of all of them take 200 MB.
+            while len(self.stage_cache) > 2:
+                self.stage_cache.popitem(last=False)
+        self.stage_cache.move_to_end(stage)
         return self.stage_cache[stage]
 
+    def lent(self, stage):
+        """The names of those images, None where two are the same: no object resolves against such a stage."""
+        if stage not in self.stage_names:
+            try:
+                self.stage_names[stage] = frozenset(self.images(stage)[0])
+            except ValueError:
+                self.stage_names[stage] = None
+        return self.stage_names[stage]
+
     def convert(self, data, images, images_id, room_stage, deformed):
-        variant = (sha256(data).hexdigest(), images_id, room_stage, deformed)
+        variant = (sum_of(data), images_id, room_stage, deformed)
         if variant not in self.done:
             try:
                 if self.inventory:
@@ -312,6 +363,13 @@ class Archives:
                     row = dict(status='plan_only', source_sha256=variant[0], parts=len(plan['parts']),
                                requirements=plan['requirements'], rendered=False)
                 else:
+                    dependencies = dependencies_for(data, images)
+                    key = resolve_identity(data, dependencies).hex()
+                    if self.there(key):
+                        # The same model with the same images is in another archive, or another process has it.
+                        self.done[variant] = dict(status='validated', source_sha256=variant[0], bank_key=key, bytes=len(data), finished=True,
+                                                  stage_dependencies=[{'slot': i} for i, b in dependencies if not isinstance(b, SharedImage)])
+                        return self.done[variant]
                     for attempt in range(2):
                         try:
                             row = build_model(data, external=images, room=room_stage is not None,
@@ -370,12 +428,9 @@ class Archives:
                 yield 'share:' + other, images, images_key(images)
         wanted = {archive_key(n) for _, n in unresolved_names(data)}
         for stage_name in self.stages:
-            try:
-                images, images_id = self.images(stage_name)
-            except ValueError:
-                continue # Ambiguous names: no object resolves against it.
-            if wanted and wanted <= set(images):
-                yield 'stage:' + stage_name, images, images_id
+            names = wanted and self.lent(stage_name)
+            if names and wanted <= names:
+                yield 'stage:' + stage_name, *self.images(stage_name)
 
     def rows(self, name):
         """Converts archive `name`; one report row for each of its models."""
@@ -396,10 +451,12 @@ class Archives:
                 done = [r for _, r in results if r['status'] != 'unsupported']
                 if done:
                     row = dict(done[0], variants=[dict(provider=label, status=r['status'], reason=r.get('reason'), bank_key=r.get('bank_key'),
-                                                       native_sha256=r.get('native_sha256'), expected=r.get('expected')) for label, r in results])
+                                                       native_sha256=r.get('native_sha256'), expected=r.get('expected'),
+                                                       **{name: r[name] for name in ('bytes', 'finished', 'refused') if name in r}) for label, r in results])
                 elif results:
                     row = dict(row, variants=[dict(provider=label, status=r['status'], reason=r.get('reason')) for label, r in results])
             rows.append(dict(archive=name, model=file, **row))
+        forget_models()
         return rows
 
     def inspect(self, inspector, banks, name, rows):
@@ -410,7 +467,7 @@ class Archives:
                     [(images, form) for (_, images, _), form in zip(self.lenders(data, models), row['variants'], strict=True)]
             for images, form in forms:
                 key = form.get('bank_key')
-                if key and key not in self.inspected:
+                if key and not form.get('finished') and key not in self.inspected:
                     try:
                         inspect(inspector, data, banks / (key + '.dna'), dependencies_for(data, images),
                                 form['expected'], form['native_sha256'])

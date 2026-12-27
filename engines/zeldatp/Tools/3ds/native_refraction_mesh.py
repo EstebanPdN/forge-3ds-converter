@@ -3,7 +3,7 @@
 The converter splits shared edges once. New points interpolate the source
 attributes before the phase track is calculated, never the warped UVs.
 """
-from hashlib import sha256
+from forge_core import sum_of
 from math import floor
 
 # Bounded by the resident mesh budget, including all 128 animation phases.
@@ -28,7 +28,7 @@ BENT = {
 }
 
 def subdivide(mesh, levels):
-    vertices = mesh['vertices']
+    vertices = mesh['vertices'] = list(mesh['vertices'])
     first = vertices[0]
     if any(v['weights'] != [255,0,0,0] or v['bones'] != first['bones'] for v in vertices):
         raise ValueError('Refraction requires one rigid joint')
@@ -61,7 +61,7 @@ def subdivide(mesh, levels):
         raise ValueError('Refraction vertex budget')
 
 def refine(data, meshes, bindings):
-    rule = SURFACES.get(sha256(data).hexdigest())
+    rule = SURFACES.get(sum_of(data))
     if rule is None:
         return
     shape,levels = rule
@@ -70,7 +70,7 @@ def refine(data, meshes, bindings):
 
 def bent_sources(data):
     """{shape: attributes whose array index bend() needs with each vertex}"""
-    rule = BENT.get(sha256(data).hexdigest())
+    rule = BENT.get(sum_of(data))
     return {rule['shape']: (rule['attribute'],)} if rule else {}
 
 def intensity(block, image):
@@ -93,7 +93,7 @@ def intensity(block, image):
     return read
 
 def bend(data, block, arrays, meshes, bindings):
-    rule = BENT.get(sha256(data).hexdigest())
+    rule = BENT.get(sum_of(data))
     if rule is None:
         return
     mesh, = [m for m,b in zip(meshes,bindings,strict=True) if b['source_shape']==rule['shape']]

@@ -152,9 +152,15 @@ def screens(iso):
 def collect(iso):
     """{key: (name, LookSource, signed)} of every program the screens can make."""
     found={};materials_seen=0;no_key={}
+    seen=set()
     for where,blo in screens(iso):
         for index,src in materials(blo):
             materials_seen+=1
+            # Most materials of the screens are copies of a few: the first one
+            # already gave every program (6737 materials, 334 of them different).
+            same=repr(src)
+            if same in seen:continue
+            seen.add(same)
             for kind,program in programs(src):
                 try:masks=bank.variants(program)
                 except bank.NoKey as error:
@@ -165,8 +171,7 @@ def collect(iso):
     return found,materials_seen,no_key
 
 def build(iso,trials=24):
-    builtin_data,_=shapes.builtin_bank()
-    builtin={k for k,_ in bank.decode(builtin_data)}
+    builtin=shapes.builtin_keys()
     found,materials_seen,no_key=collect(iso)
     import random
     rng=random.Random(2028)

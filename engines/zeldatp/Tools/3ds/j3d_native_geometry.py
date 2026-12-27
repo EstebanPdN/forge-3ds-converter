@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline J3D geometry -> native meshes. Never used by the 3DS renderer."""
 import argparse
+from array import array
 from functools import lru_cache
 import hashlib
 import json
@@ -8,6 +9,8 @@ import math
 import os
 from pathlib import Path
 import struct
+from forge_core import Points, sum_of
+import forge_core
 from native_mesh_pack import compile_pack,VERTEX,MAX_MODEL_PARTS
 
 class Unsupported(ValueError):pass
@@ -152,6 +155,8 @@ def topology(primitive,count):
 def packets(data,desc,arrays,matrixSlots,keep=()):
     """keep: attributes whose array index stays with each vertex (native_deform_map.py)."""
     need(all(dict(desc).get(attr,0)>1 for attr in keep),'Deformed attribute without an array index')
+    made=forge_core.packets(data,desc,arrays,matrixSlots,keep)
+    if made:return made
     vertices=[];indices=[];palette=[];lookup={};at=0;packetCount=0
     size=sum(1 if attr<=8 else arrays.layout(attr) if kind==1 else kind-1 for attr,kind in desc);same={}
     while at<len(data):
@@ -197,6 +202,7 @@ def bounded_batches(vertices, indices, palette, max_vertices=65535, max_indices=
         yield vertices, indices, palette
         return
     need(len(indices) % 3 == 0, 'Incomplete native triangle')
+    vertices = list(vertices)
     remap, points, triangles = {}, [], []
     for start in range(0, len(indices), 3):
         triangle = indices[start:start+3]
@@ -254,6 +260,7 @@ def palette_batches(groups, limit=PALETTE):
     first, corners, matrices = None, [], {}
     for group, vertices, indices, palette in groups:
         need(len(indices) % 3 == 0, 'Incomplete native triangle')
+        vertices = list(vertices) # each once: `same` tells them by who they are
         for start in range(0, len(indices), 3):
             triangle = [(vertices[index], palette[vertices[index]['bones'][0]]) for index in indices[start:start+3]]
             wanted = matrices if all(matrix in matrices for _, matrix in triangle) else matrices | dict.fromkeys(matrix for _, matrix in triangle)
@@ -272,7 +279,7 @@ def set_apart(vertices,indices,palette,alphas):
     pieces=[]
     for alpha,own in sorted(one_alpha(vertices,indices,alphas).items(),key=lambda x:-1 if x[0] is None else x[0]):
         place={index:n for n,index in enumerate(dict.fromkeys(own))}
-        pieces.append((alpha,[vertices[index] for index in place],[place[index] for index in own],palette))
+        pieces.append((alpha,vertices.pick(place) if type(vertices) is Points else [vertices[index] for index in place],[place[index] for index in own],palette))
     return pieces
 
 def normal_coordinate_shapes(blocks):
@@ -291,9 +298,11 @@ def normal_coordinate_shapes(blocks):
 def one_alpha(vertices,indices,asked=range(256)):
     """{alpha: indices} of the triangles whose three vertices have that alpha,
     one of those asked for; the others under None."""
-    found={}
+    found={};of=forge_core.alphas(vertices)
+    if len(set(of))==1: # most of them: one alpha in all
+        return {of[0] if of[0] in asked else None:list(indices)} if len(indices) else found
     for start in range(0,len(indices),3):
-        triangle=indices[start:start+3];alpha,*others={vertices[i]['color'][3] for i in triangle}
+        triangle=indices[start:start+3];alpha,*others={of[i] for i in triangle}
         found.setdefault(None if others or alpha not in asked else alpha,[]).extend(triangle)
     return found
 
@@ -328,7 +337,8 @@ def vertex_alphas(data,material):
 def vertex_colours(data,material):
     """The colours, without their alpha, of the vertices of a material that takes
     its own from them, unlit; else nothing. One alone is a constant too."""
-    return {tuple(vertex['color'][:3]) for vertices,_ in unlit(data,material,12) for vertex in vertices}
+    return {colour for vertices,_ in unlit(data,material,12) for colour in (zip(*map(vertices.channel,range(3))) if type(vertices) is Points else
+        (tuple(vertex['color'][:3]) for vertex in vertices))}
 
 @lru_cache(maxsize=4)
 def programs(data):
@@ -345,7 +355,7 @@ def layered_shapes(data):
     passes mix, while GX finishes one triangle before the next: it must not
     grow. Passes at equal depth (route 'equal') are exact in any piece."""
     blocks=sections(data)
-    if not {'INF1','MAT3'}<=blocks.keys() or hashlib.sha256(data).hexdigest() in DEPTH_FIRST:return frozenset()
+    if not {'INF1','MAT3'}<=blocks.keys() or sum_of(data) in DEPTH_FIRST:return frozenset()
     return frozenset(shape for shape,row in programs(data).items() if row.get('route'))
 
 def alone(data,shape,groups):
@@ -362,7 +372,7 @@ def alpha_as_colour(data,shape,groups):
     """Whether the program of this shape reads the alpha of its vertices as
     their colour (j3d_native_materials.fog_in_one_draw). groups: as alone."""
     # Asked for only where it can matter, as in alone.
-    if len({v['color'][3] for _,vertices,_,_ in groups for v in vertices})<2 or not {'INF1','MAT3'}<=sections(data).keys():return False
+    if len(set().union(*(forge_core.alphas(vertices) for _,vertices,_,_ in groups)))<2 or not {'INF1','MAT3'}<=sections(data).keys():return False
     return programs(data).get(shape,{}).get('alpha_as_colour',False)
 
 def convert(data,keep=(),layered=None,near=None,packed=True):
@@ -433,13 +443,16 @@ def shaped(data,keep,layered,deriving):
         runs=[[group] for group in filled] if apart else [filled] if filled else []
         coloured=layered is None and any(attr==11 for attr,_ in desc);carried=coloured and alpha_as_colour(bytes(data),sourceShape,filled)
         if carried:
-            for _,points,_,_ in filled:
-                for v in points:v['color']=[v['color'][3]]*4
+            for n,(group,points,*rest) in enumerate(filled):
+                if type(points) is Points:filled[n]=(group,points.grey(),*rest)
+                else:
+                    for v in points:v['color']=[v['color'][3]]*4
         own=alone(bytes(data),sourceShape,filled) if coloured else ()
         pieces=((group,alpha,*chunk) for run in runs for group,*piece in palette_batches(run,limit) for alpha,*half in set_apart(*piece,own) for chunk in bounded_batches(*half))
         for part,(group,alpha,points,triangles,matrices) in enumerate(pieces):
             identifier=len(meshes)+1;need(identifier<=MAX_MODEL_PARTS,f'Native pack exceeds {MAX_MODEL_PARTS} mesh chunks')
-            meshes.append({'id':identifier,'vertices':points,'indices':triangles})
+            points=Points.of(points)
+            meshes.append({'id':identifier,'vertices':points,'indices':array('H',triangles) if type(points) is Points else triangles})
             # source_group: of the piece's first triangle.
             bindings.append({'mesh':identifier,'source_shape':sourceShape,'source_group':group,
                              'source_mode':mode,'vertex_color':any(attr==11 for attr,_ in desc),
@@ -450,6 +463,7 @@ def shaped(data,keep,layered,deriving):
     if cursor:
         tracks=track(blocks['TEX1'],meshes,bindings)
         for mesh in meshes:
+            mesh['vertices']=list(mesh['vertices'])
             for v in mesh['vertices']:
                 need(0<=v['uv'][0][1]<=1,'Cursor UV outside source extent')
                 v['uv'][0][1]*=.75
@@ -476,7 +490,7 @@ def finish(data,keep,layered,deriving,pack,near=None):
         for mesh in meshes:mesh['vertices']=[{k:x for k,x in v.items() if k!='source'} for v in mesh['vertices']]
     document={'schema':'dusklight-native-mesh/1','meshes':meshes}
     packed=compile_pack(document,tracks=tracks) if pack else b''
-    manifest={'schema':'j3d-native-geometry/1','source_sha256':hashlib.sha256(data).hexdigest(),'source_blocks':facts['source_blocks'],
+    manifest={'schema':'j3d-native-geometry/1','source_sha256':sum_of(data),'source_blocks':facts['source_blocks'],
               'geometry_attribute_streams_complete':True,'rendering_ready':False,'materials_converted':False,'textures_converted':False,'animations_converted':False,'texgen_converted':False,
               **{k:v for k,v in facts.items() if k!='source_blocks'},
               'native_pack_sha256':hashlib.sha256(packed).hexdigest(),'native_pack_bytes':len(packed),

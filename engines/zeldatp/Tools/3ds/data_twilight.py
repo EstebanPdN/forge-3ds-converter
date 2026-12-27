@@ -84,9 +84,9 @@ def disc_contents(disc, head, files):
     return everything.hexdigest()
 
 
-def open_disc(iso, any_contents):
-    """{path: (offset, bytes)} and the SHA-256 of the disc image. One that is not
-    the game's, or is damaged, stops the run with the reason."""
+def open_disc(iso, any_contents, *, fingerprint=True):
+    """{path: (offset, bytes)}, the SHA-256 of the disc image and the disc's name. One
+    that is not the game's, or is damaged, stops the run with the reason."""
     with iso.open('rb') as disc:
         head = disc.read(0x440)
         for first, kind in PACKED.items():
@@ -113,7 +113,7 @@ def open_disc(iso, any_contents):
         if any(count > 64 << 20 for path, (_, count) in files.items() if path.lower().endswith('.arc')):
             stop('Unexpectedly large game archive. Check the disc image.')
         disc.seek(0)
-        whole = hashlib.file_digest(disc, 'sha256').hexdigest()
+        whole = hashlib.file_digest(disc, "sha256").hexdigest() if fingerprint or name in ORIGINAL else None
         known = ORIGINAL.get(name)
         if known and not any_contents and whole != known[0]:
             try:
@@ -124,7 +124,7 @@ def open_disc(iso, any_contents):
                 stop(f'{iso.name} is damaged or was changed: its files are not those of the original disc. {again} '
                      '(--any-contents takes it as it is)')
     print(f'{iso.name}: {title} ({name}), ' + ('every file as on the original disc' if known and not any_contents else 'its files not compared with a known copy'), flush=True)
-    return files, whole
+    return files, whole, name
 
 
 def missing(codec, lz4):
@@ -143,6 +143,12 @@ def missing(codec, lz4):
 PHASES = {'programs': (2, 1, 'Preparing the conversion'), 'banks': (3, 47, 'Converting the models'),
           'banks read back': (50, 5, 'Checking the models'), 'detail levels': (55, 32, 'Preparing distant models'),
           'ready models': (87, 3, 'Preparing the models for the console'), 'data.twilight': (90, 9, 'Writing and checking data.twilight')}
+# With the library almost every model is ready after the first of them.
+WITH_LIBRARY = {'banks': (3, 81, 'Converting the models'), 'banks read back': (84, 1, 'Checking the models'), 'detail levels': (85, 2, 'Preparing distant models'),
+                'ready models': (87, 1, 'Preparing the models for the console'), 'data.twilight': (88, 11, 'Writing and checking data.twilight')}
+# Of the file that a disc gives, the SHA-256 of its head and index, which name every block of it by its sum,
+# as it was when all of it was compared with that disc.
+RESULTS = {}
 
 
 def tell(event, **what):
@@ -152,6 +158,8 @@ def tell(event, **what):
 class Progress:
     """How far a phase of the run is: on a terminal one line that moves, in a log one for each tenth."""
     app = False
+    phases = PHASES
+    notice = None
 
     def __init__(self, label, steps, sizes):
         self.label, self.sizes, self.begin = label, sizes or dict.fromkeys(steps, 1), time.time()
@@ -161,8 +169,8 @@ class Progress:
 
     def show(self):
         if self.app:
-            at, width, name = PHASES[self.label]
-            percent = at + width * self.done // max(self.total, 1)
+            at, width, name = self.phases[self.label]
+            percent = int(at + width * min(self.done, self.total) / max(self.total, 1))
             if percent != self.percent:
                 self.percent = percent
                 tell('progress', phase='cartridge', message=name, completed=percent, total=100)
@@ -180,18 +188,68 @@ class Progress:
             self.told = 10 * self.done // self.total
             print(line, flush=True)
 
+    def part(self, step, part):
+        """`step` is that far, 0 to 1, and not done."""
+        if self.app:
+            done, self.done = self.done, self.done + self.sizes[step] * part
+            self.show()
+            self.done = done
+
+    @classmethod
+    def say(cls, budget):
+        """What the person should know of the memory, when that changes."""
+        notice = budget.notice()
+        if cls.app and notice != cls.notice:
+            cls.notice = notice
+            tell('memory', message=notice, mode=budget.mode, workers=budget.now, free=budget.free)
+
     def end(self):
         if sys.stdout.isatty():
             print('\r\x1b[K', end='', flush=True)
 
 
+class Queue:
+    """The steps that wait, those of a group together: the archives of a stage have images in
+    common, which a process that is at one of them still has. It goes on with its group; then it
+    takes, of those nobody is at, the one with the most to do; and at the end it helps with one."""
+
+    def __init__(self, steps, sizes, groups):
+        self.sizes, self.groups, self.left = sizes or {}, groups or {}, {}
+        for step in reversed(steps):  # the last one of a list comes first
+            self.left.setdefault(self.group(step), []).append(step)
+        self.load = {group: sum(self.sizes.get(step, 1) for step in its) for group, its in self.left.items()}
+
+    def __len__(self):
+        return sum(map(len, self.left.values()))
+
+    def group(self, step):
+        return self.groups.get(step, step)
+
+    def back(self, step):
+        """It has to be done again."""
+        self.left.setdefault(self.group(step), []).append(step)
+        self.load[self.group(step)] = self.load.get(self.group(step), 0) + self.sizes.get(step, 1)
+
+    def take(self, last, busy):
+        """The next step for the process that did `last`, or None."""
+        group = self.group(last) if last else None
+        if group not in self.left:
+            at = {self.group(step) for step in busy}
+            group = max([g for g in self.left if g not in at] or self.left, key=lambda g: self.load[g])
+        step = self.left[group].pop()
+        self.load[group] -= self.sizes.get(step, 1)
+        if not self.left[group]:
+            del self.left[group]
+        return step
+
+
 class Receipts:
-    def __init__(self, work, iso, jobs, common, tools=None):
-        self.work, self.iso, self.jobs, self.common, self.tools = work, iso, jobs, common, tools
+    def __init__(self, work, iso, budget, common, tools=None):
+        self.work, self.iso, self.budget, self.common, self.tools = work, iso, budget, common, tools
         self.started = time.time_ns()
         # The names of paths, the sums of files, the paths outside the work folder and the tables in `reads`.
         self.names, self.sums, self.outside, self.written = {}, {}, set(), set()
-        for name in ('receipts', 'reads', 'banks', 'levels', 'tools'):
+        for name in ('receipts', 'reads', 'banks', 'ready', 'levels', 'tools'):
             (work / name).mkdir(exist_ok=True)
 
     # Files of the converter go by their place in its tree and results by
@@ -285,14 +343,15 @@ class Receipts:
         never ends if one of its processes is stopped in the middle of sending
         a result: a thread of it waits for the rest."""
         pipe, far = multiprocessing.Pipe()
-        multiprocessing.get_context('spawn').Process(target=steps.serve, args=(far, str(self.work), str(self.iso), self.jobs, self.tools and str(self.tools))).start()
+        multiprocessing.get_context('spawn').Process(target=steps.serve, args=(far, str(self.work), str(self.iso), self.budget.threads, self.tools and str(self.tools), self.budget.room())).start()
         far.close()
         return pipe
 
-    def run(self, label, wanted, *, alone=(), before=None, sizes=None):
+    def run(self, label, wanted, *, alone=(), before=None, sizes=None, groups=None):
         """The receipts of `wanted`, {step: (function, *arguments)}: those that hold,
         and new ones for the others. alone: the steps, or True for all, that have a process of
-        their own, so that their receipts name no file of another's. sizes: how long each step takes beside the others."""
+        their own, so that their receipts name no file of another's. sizes: how long each step takes
+        beside the others. groups: {step: its group}, for Queue."""
         begin = time.time()
         self.tables = {}  # the phase before may have written what these steps read
         done = {step: self.current(step, function, arguments) for step, (function, *arguments) in wanted.items()}
@@ -303,54 +362,67 @@ class Receipts:
             before(done)
         apart = lambda step: alone is True or step in alone
         progress = Progress(label, stale, sizes)
-        waiting, idle, busy = stale[::-1], [], {}
-        limit = self.jobs
-        linux = sys.platform.startswith('linux')
-        if Progress.app and label == 'detail levels':
-            limit = min(limit, 2 if linux else 4)
-        last_check = 0
-        last_log = 0
-        capacity = limit
+        waiting, idle, busy, again = Queue(stale, sizes, groups), {}, {}, set()
+        last_check = last_log = None
         try:
             while waiting or busy:
                 now = time.monotonic()
-                if Progress.app and (not last_check or now - last_check >= 1):
+                if Progress.app and (self.work / 'stop.request').is_file():
+                    stop('Conversion paused. Choose the same disc image to resume.')
+                if last_check is None or now - last_check >= 1:
                     last_check = now
-                    if (self.work / 'stop.request').is_file():
-                        stop('Conversion paused. Choose the same disc image to resume.')
-                    free = forge_limits.available_memory()
-                    if free is not None and free < 512:
-                        print(f'{label}: {free} MiB remaining, stopping {list(busy.values())}', flush=True)
-                        stop(forge_limits.LOW)
-                    # Let active work drain before starting another large model.
-                    capacity = limit if free is None else min(limit, max(1, len(busy) + (free - 1024) // 768))
-                    if not last_log or now - last_log >= 15:
+                    self.budget.look(len(busy))
+                    progress.say(self.budget)
+                    if self.budget.free is not None and self.budget.free < 384 and not busy:
+                        stop('Low available memory. Close other applications and resume with the same disc.')
+                    if last_log is None or now - last_log >= 15:
                         last_log = now
-                        print(f'{label}: {free} MiB available, limit {limit}, running {list(busy.values())}', flush=True)
-                while waiting and len(busy) < capacity:
-                    step = waiting.pop()
-                    pipe = idle.pop() if idle and not apart(step) else self.process()
+                        print(f'{label}: {self.budget.free} MiB available, {self.budget.now} of {self.budget.most} at a time, running {list(busy.values())}', flush=True)
+                    # Those that wait hold as much as those at work.
+                    while idle and len(busy) + len(idle) > self.budget.now:
+                        idle.popitem()[0].close()
+                while waiting and len(busy) < self.budget.now:
+                    pipe, last = idle.popitem() if idle else (None, None)
+                    step = waiting.take(last, busy.values())
+                    if pipe and apart(step):
+                        pipe.close()
+                        pipe = None
+                    pipe = pipe or self.process()
+                    busy[pipe] = step
                     try:
                         pipe.send(wanted[step])
                     except OSError:
-                        stop(f'{step}: its process ended')
-                    busy[pipe] = step
+                        pass  # it ended: its pipe says so below
                 for pipe in multiprocessing.connection.wait(busy, timeout=1):
-                    step = busy.pop(pipe)
+                    step = busy[pipe]
                     try:
-                        error, made = pipe.recv()
+                        message = pipe.recv()
                     except (EOFError, OSError):
-                        error = 'its process ended'
+                        message = 'its process ended', None
+                    if isinstance(message, steps.Part):
+                        progress.part(step, message)
+                        continue
+                    del busy[pipe]
+                    error, made = message
                     if isinstance(error, steps.RejectedBank):
                         key, reason = error.args
                         raise steps.RejectedBank(key, f'{step}: {reason}')
+                    if error and (error == 'its process ended' or error.startswith('MemoryError')):
+                        # The system ends the process that needs the most when no memory is left.
+                        print(f'{step}: {error}, {forge_limits.available_memory()} MiB available', flush=True)
+                        pipe.close()
+                        if not self.budget.fewer() and step in again:
+                            stop(forge_limits.LOW)
+                        again.add(step)
+                        waiting.back(step)
+                        continue
                     if error:
                         stop(f'{step}: {error}')
                     done[step] = self.keep(step, wanted[step][0], list(wanted[step][1:]), *made)
                     if apart(step):
                         pipe.close()
                     else:
-                        idle.append(pipe)
+                        idle[pipe] = step
                     progress.add(step)
         finally:
             progress.end()
@@ -396,17 +468,24 @@ def finished(given, files, receipts):
     return taken, banks
 
 
-def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, given, tools=None):
-    files, contents = open_disc(iso, any_contents)
+def convert(iso, output, work, budget, codec, lz4, keep_texels, any_contents, given, tools=None):
+    import cook_models  # here, as native_mesh_levels in finish_banks
+    files, contents, disc = open_disc(iso, any_contents)
     if tools:
-        compiler = {name: hashlib.sha256(steps.program(tools, name).read_bytes()).hexdigest() for name in steps.READY}
+        import forge_core
+        whole = (tools / forge_core.name()).is_file()
+        given_programs = [steps.program(tools, one) for one in steps.READY] + ([tools / forge_core.name(), steps.KNOWN] if whole else [])
+        compiler = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in given_programs}
+        if whole:
+            Progress.phases = WITH_LIBRARY
     else:
+        whole = False
         compiler = subprocess.run(['clang++', '--version'], capture_output=True, text=True, check=True).stdout
     common = dict(disc=contents, python=sys.version, compiler=compiler, devkitpro=os.environ.get('DEVKITPRO'))
-    receipts = Receipts(work, iso, jobs, common, tools)
+    receipts = Receipts(work, iso, budget, common, tools)
     taken, theirs = finished(given, files, receipts)
 
-    first = receipts.run('programs', {'converters': ('converters', str(codec)), 'writer': ('writer', str(lz4))}, alone=True)
+    first = {} if tools else receipts.run('programs', {'converters': ('converters', str(codec)), 'writer': ('writer', str(lz4))}, alone=True)
 
     def only(folder, *done):
         """A bank that no receipt answers for is an older converter's, or half of one."""
@@ -416,14 +495,19 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
                 steps.patient(path.unlink)
                 receipts.forget(path)
     beside = lambda: (receipts.current('archive' + name, 'archive', [name]) for name in taken)  # for a run without --banks
+
+    def start_over(done):
+        for folder in 'banks', 'ready':
+            only(folder, *done.values(), *beside())
     archives = sorted((name for name in files if name.lower().endswith('.arc') and name not in taken),
                       key=lambda name: (-files[name][1], name)) # the longest first: the last ones to finish are short
     sizes = {'archive' + name: files[name][1] for name in archives}
     # The small banks beside them: the looks of the screens take one process about as long as this share of the models.
-    small = {'looks': sum(sizes.values()) // 16, 'images': 1, 'clouds': 1, 'grass': 1}
+    small = {'looks': sum(sizes.values()) // (150 if whole else 16), 'images': 1, 'clouds': 1, 'grass': 1}
+    stages = {'archive' + name: name.split('/')[3] for name in archives if name.startswith('/res/Stage/')}
     for attempt in range(2):
         made = receipts.run('banks', {**{step: (step,) for step in small}, **{'archive' + name: ('archive', name) for name in archives}},
-                            alone=small, before=lambda done: only('banks', *done.values(), *beside()), sizes=small | sizes)
+                            alone=() if whole else small, before=start_over, sizes=small | sizes, groups=stages)
         first |= {step: made.pop(step) for step in small}
         reported = {**taken, **{name: made['archive' + name]['result'] for name in archives}}
         rows = [row for name in sorted(reported) for row in reported[name]]
@@ -433,8 +517,10 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
         # In groups: a process of its own for each archive takes longer to start than to read.
         groups = {}
         for name in archives:
-            if any('bank_key' in row for row in reported[name]):
+            if any(not form.get('finished') for form in steps.forms(reported[name])):
                 groups.setdefault(f'inspect{zlib.crc32(name.encode()) % 32:02}', {})[name] = reported[name]
+        if not groups:
+            break
         try:
             receipts.run('banks read back', {step: ('inspect', its) for step, its in sorted(groups.items())}, alone=True)
             break
@@ -454,7 +540,51 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
                 stop(f'{reason} (failed again after rebuilding from the disc)')
             print(f'{reason}. Rebuilding {key} from the disc and checking again.', flush=True)
 
-    banks = {Path(name).stem: receipts.path(name) for receipt in made.values() for name in receipt['wrote']} | theirs
+    wrote = {name: receipts.path(name) for receipt in made.values() for name in receipt['wrote']}
+    # Every model that is ready: the length of its file, and its two parts.
+    models, version = {}, None
+    refused = {}
+    for form in steps.forms(rows):
+        key = form['bank_key']
+        if form.get('refused'):
+            refused[key] = form['refused']
+        elif form.get('finished'):
+            models[key] = form['bytes'], f'{steps.pack_of(work, key)}|cpu', f'{steps.pack_of(work, key)}|gpu'
+    if wrong := {key: why for key, why in refused.items() if key not in cook_models.TOO_LARGE or why != 'Mesh handles'}:
+        stop(f'{len(wrong)} models were refused, the first {min(wrong)}: {wrong[min(wrong)]}')
+    # And those that the library did not know, the long way.
+    banks = {path.stem: path for path in wrote.values() if path.suffix == '.dna'} | theirs
+    if banks:
+        made, version = finish_banks(receipts, work, files, rows, banks, only)
+        models |= made
+    version = version or cook_models.version()
+
+    lines = [('iso', iso), ('model-version', version)]
+    lines += [('keep-texels',)] if keep_texels else []
+    lines += [('model', key, *models[key]) for key in sorted(models)]
+    # A model that borrows images is ready once for each lender, under other names than its own.
+    variants, borrowers = set(), {}
+    for row in rows:
+        forms = [(v['provider'], v.get('bank_key')) for v in row.get('variants', ())]
+        if row.get('stage_dependencies') and not forms:
+            forms = [('stage:' + row['archive'].split('/')[3], row['bank_key'])]
+        for provider, key in forms:
+            if key in models:
+                borrowers[row['source_sha256']] = models[key][0]
+                if provider.startswith('stage:'):
+                    variants.add((row['source_sha256'], provider[6:], key))
+    lines += [('model', key, size, '-', '-') for key, size in sorted(borrowers.items()) if key not in models]
+    lines += [('variant', *v) for v in sorted(variants)]
+    lines += [('bank', receipts.path(name).name, receipts.path(name)) for step in small for name in first[step]['wrote']]
+    plan = steps.whole(work / 'plan.txt', ''.join('\t'.join(map(str, line)) + '\n' for line in lines).encode())
+    # The sum of everything that the plan names, and of who writes it.
+    parts = {receipts.name(Path(path.split('|')[0])) for _, *both in models.values() for path in map(str, both)}
+    parts = sum_of([{name: receipts.sum(name) for name in sorted(parts)}, [first[step]['wrote'] for step in small], first['writer']['wrote'] if 'writer' in first else None])
+    receipts.run('data.twilight', {'file': ('file', str(plan), str(output), parts, None if keep_texels else RESULTS.get(disc))}, alone=True)
+
+
+def finish_banks(receipts, work, files, rows, banks, only):
+    """The ready models of these banks, {key: (length of its file, its two parts)}, and the version of their layout."""
 
     def gather(folder, packs):
         """For steps that are to be made: these banks in one folder, as links, for some may lie in another."""
@@ -477,7 +607,10 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
 
     # A bank again, with lists of fewer triangles for when its model is small.
     import native_mesh_levels  # here: the processes of all steps run what stands above, and a receipt names every module
-    known, owned = sums(banks), native_mesh_levels.owners(rows)
+    known, owned = sums(banks), {}
+    for name, its in native_mesh_levels.owners(rows).items():
+        if its := {key: one for key, one in its.items() if key in banks}:
+            owned[name] = its
     sizes = {'levels' + name: sum(banks[key].stat().st_size for key in its) for name, its in owned.items()}
     wanted = {'levels' + name: ('levels', name, {key: (*one, known[key]) for key, one in its.items()}) for name, its in owned.items()}
     levels = receipts.run('detail levels', dict(sorted(wanted.items(), key=lambda step: (-sizes[step[0]], step[0]))),
@@ -489,30 +622,12 @@ def convert(iso, output, work, jobs, codec, lz4, keep_texels, any_contents, give
         if 'skipped' in row:
             print(f"  always whole: {name}/{owned[name][key][0]}: {row['skipped']}")
     packs = banks | {Path(name).stem: receipts.path(name) for receipt in levels.values() for name in receipt['wrote']}
-    report = steps.whole(work / 'report.json', json.dumps(dict(models=rows)).encode())
-    ready = receipts.run('ready models', {'models': ('models', str(report), sum_of(sums(packs)))}, alone=True, before=gather('packs', packs))['models']
-
-    result = ready['result']
-    lines = [('iso', iso), ('model-version', result['version'])]
-    lines += [('keep-texels',)] if keep_texels else []
-    lines += [('model', key, size, work / 'models' / (key + '.cpu'), work / 'models' / (key + '.gpu')) for key, size in sorted(result['bytes'].items())]
-    # A model that borrows images is ready once for each lender, under other names than its own.
-    variants, borrowers = set(), {}
-    for row in rows:
-        forms = [(v['provider'], v.get('bank_key')) for v in row.get('variants', ())]
-        if row.get('stage_dependencies') and not forms:
-            forms = [('stage:' + row['archive'].split('/')[3], row['bank_key'])]
-        for provider, key in forms:
-            if key in result['bytes']:
-                borrowers[row['source_sha256']] = result['bytes'][key]
-                if provider.startswith('stage:'):
-                    variants.add((row['source_sha256'], provider[6:], key))
-    lines += [('model', key, size, '-', '-') for key, size in sorted(borrowers.items()) if key not in result['bytes']]
-    lines += [('variant', *v) for v in sorted(variants)]
-    lines += [('bank', receipts.path(name).name, receipts.path(name)) for step in small for name in first[step]['wrote']]
-    plan = steps.whole(work / 'plan.txt', ''.join('\t'.join(map(str, line)) + '\n' for line in lines).encode())
-    parts = sum_of([ready['wrote'], [first[step]['wrote'] for step in small], first['writer']['wrote']])
-    receipts.run('data.twilight', {'file': ('file', str(plan), str(output), parts)}, alone=True)
+    # One row for each: the others of the disc are ready already.
+    named = {form['bank_key']: dict(archive=row['archive'], model=row['model'], source_sha256=row['source_sha256'], bank_key=form['bank_key'])
+             for row in rows for form in steps.forms([row]) if form['bank_key'] in packs}
+    report = steps.whole(work / 'report.json', json.dumps(dict(models=[named[key] for key in sorted(named)])).encode())
+    result = receipts.run('ready models', {'models': ('models', str(report), sum_of(sums(packs)))}, alone=True, before=gather('packs', packs))['models']['result']
+    return {key: (size, work / 'models' / (key + '.cpu'), work / 'models' / (key + '.gpu')) for key, size in result['bytes'].items()}, result['version']
 
 
 def main():
@@ -520,7 +635,8 @@ def main():
     parser.add_argument('--iso', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--work', type=Path, default=Path.home() / '.cache/dusklight/data-twilight', help='folder for the results of the steps (3 GB)')
-    parser.add_argument('--jobs', type=int, default=4, help='processes at a time; the file is the same for any number')
+    parser.add_argument('--jobs', type=int, help='no more processes at a time than this; the file is the same for any number')
+    parser.add_argument('--memory', choices=forge_limits.MODES, default='automatic', help='low: one process at a time; fast: as many as the computer has room for')
     parser.add_argument('--banks', action='append', nargs='+', default=[], metavar=('FOLDER', 'REPORT'),
                         help='the .dna banks of a finished conversion and its reports, all of them; again for another one, which goes over the first')
     parser.add_argument('--keep-texels', action='store_true', help='leave the pictures inside the models of the disc, which the native renderer never reads')
@@ -534,14 +650,6 @@ def main():
         return run(args)
     Progress.app = True
     try:
-        cpus = getattr(os, 'process_cpu_count', os.cpu_count)() or 1
-        available = forge_limits.available_memory()
-        print(f'{sys.platform}, {cpus} CPUs, {available} MiB available', file=sys.stderr, flush=True)
-        try:
-            args.jobs = forge_limits.workers(args.jobs, cpus, available, sys.platform.startswith('linux'))
-        except RuntimeError as error:
-            stop(str(error))
-        print(f'Using up to {args.jobs} workers', file=sys.stderr, flush=True)
         if args.output.exists():
             stop('the output already exists')
         tell('progress', phase='cartridge', message='Reading the disc', completed=0, total=100)
@@ -566,6 +674,12 @@ def run(args):
         stop(why)
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
+    cpus = getattr(os, 'process_cpu_count', os.cpu_count)() or 1
+    forge_limits.lean()
+    budget = forge_limits.Budget(args.memory, cpus, args.jobs)
+    budget.look()
+    print(f'{sys.platform}, {cpus} CPUs, {budget.free} MiB available, memory mode {budget.mode}: up to {budget.most} processes, {budget.now} now', flush=True)
+    Progress.say(budget)
     with (work / 'lock').open('w') as lock:
         try:
             only_one(lock)
@@ -576,7 +690,7 @@ def run(args):
         os.environ['PYTHONPYCACHEPREFIX'] = str(work / 'tmp/pycache')
         output = args.output.resolve()
         try:
-            convert(args.iso.resolve(), output, work, max(1, args.jobs), args.etc_codec.resolve(), args.lz4, args.keep_texels, args.any_contents, args.banks,
+            convert(args.iso.resolve(), output, work, budget, args.etc_codec.resolve(), args.lz4, args.keep_texels, args.any_contents, args.banks,
                     args.tools and args.tools.resolve())
         except KeyboardInterrupt:
             steps.unfinished(output, work).unlink(missing_ok=True)

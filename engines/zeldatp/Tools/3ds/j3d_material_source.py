@@ -2,7 +2,7 @@
 import struct
 from native_phase_atlas import sun_source
 from native_water import recipes,motion_code as water_motion_code,warp_scale
-import hashlib
+from forge_core import sum_of
 from native_splash import SOURCE as SPLASH
 from native_cursor import yellow
 from native_barrier import castle,castle_reads
@@ -27,7 +27,7 @@ class Tables:
 def materials(data):
     block=sections(data).get('MAT3');need(block is not None,'Missing MAT3')
     tables=Tables(block);count=u16(block,8);need(count<=4096,'Material count bound')
-    splash=hashlib.sha256(data).hexdigest()==SPLASH
+    splash=sum_of(data)==SPLASH
     cursor=yellow(data);walls=castle(data)
     for identifier in range(count):
         try:

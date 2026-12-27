@@ -4,6 +4,7 @@ Emits entry-queue order, not original draw-buffer sorting or a ready scene.
 Version 2 maps colors and coordinates. Live values come from the game.
 """
 import hashlib
+from forge_core import span as span_of, sum_of
 from j3d_native_geometry import sections,span,u16,u32,need,Unsupported,convert as geometry_convert
 from j3d_material_source import Tables
 from j3d_native_materials import convert as material_convert
@@ -70,10 +71,10 @@ class Reaches:
         if self.known is None:
             document,facts=self.made or geometry_convert(self.data,packed=False)[::2];self.known={}
             for mesh,group in zip(document['meshes'],facts['meshes']):
-                self.known.setdefault(group['source_shape'],[]).extend(vertex['uv'] for vertex in mesh['vertices'])
-        places=[uv[channel] for uv in self.known.get(shape,())] if channel<3 else []
-        if not places:return [0,1,0,1]
-        across,down=zip(*places);return [min(across),max(across),min(down),max(down)]
+                self.known.setdefault(group['source_shape'],[]).append(mesh['vertices'])
+        spans=[span_of(vertices,channel) for vertices in self.known.get(shape,())] if channel<3 else []
+        if not spans:return [0,1,0,1]
+        left,right,top,bottom=zip(*spans);return [min(left),max(right),min(top),max(bottom)]
 
 def world_binds(tree,records,metadata,headers,room=False,roles=None,reaches=None):
     """(image index, BTI header, world use or None, unit, entry) per material binding, in entry order.
@@ -236,7 +237,7 @@ def assemble(data,external_images=None,*,allow_normalized_arithmetic=False,allow
     for n,m in enumerate(geometry['draw_matrices']):
         if n+1 in referenced_poses and not m['weighted_envelope']:need(m['pose_index'] in tree['parents'],'Referenced rigid pose joint is outside the hierarchy')
         pose_map.append({'native_matrix':n+1,'source':m})
-    receipt={'source_sha256':hashlib.sha256(data).hexdigest(),'native_plan_sha256':hashlib.sha256(native).hexdigest(),'parts':len(parts),'uniform_slots':len(uniforms),
+    receipt={'source_sha256':sum_of(data),'native_plan_sha256':hashlib.sha256(native).hexdigest(),'parts':len(parts),'uniform_slots':len(uniforms),
         'source_correspondence':correspondence,'source_joint_parents':tree['parents'],'source_transform_style':u16(blocks['INF1'],8)&15,'pose_matrix_correspondence':pose_map,'samplers':sampler_receipts,
         'patterns':patterns,'patterns_refused':[r for r in refused if r[0] in drawn],'resident_copies':copies,
         'unused_native_meshes':[m['mesh'] for m in geometry['meshes'] if m['mesh'] not in referenced],
