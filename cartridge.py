@@ -42,7 +42,7 @@ def run_engine(engine, work, iso, output, errors):
     reason = None
     with subprocess.Popen(
             [sys.executable, '-IB', '-X', 'utf8', engine / 'Tools/3ds/data_twilight.py', '--iso', iso, '--output', output, '--work', work,
-             '--tools', engine / 'programs', '--memory', os.environ.get('FORGE_MEMORY', 'automatic'), '--progress-json'],
+             '--tools', engine / 'programs', '--progress-json'],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding='utf-8', errors='replace') as child:
         for line in child.stdout:
             try:
@@ -65,7 +65,7 @@ def run_engine(engine, work, iso, output, errors):
 
 
 def convert(port, source, output):
-    if os.path.lexists(output) and not (port == 'minish' and output.exists() and source.samefile(output)):
+    if os.path.lexists(output):
         raise FileExistsError('The output already exists.')
     last = None
 
@@ -77,10 +77,7 @@ def convert(port, source, output):
             last = state
 
     region = None
-    if port == 'minish':
-        from prepare import minish
-        region = minish(source, output, report)
-    elif port == 'windwaker':
+    if port == 'windwaker':
         from prepare import windwaker
         from gamecube import gamecube_iso
         with gamecube_iso(port, source, report) as iso:

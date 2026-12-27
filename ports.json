@@ -1,7 +1,7 @@
 {
   "zeldatp": {
     "name": "Twilight Princess 3D", "system": "GameCube", "input": "ISO or RVZ", "extensions": ["iso", "rvz"],
-    "support": "USA disc: English. European disc: English, German, French, Spanish and Italian. Revision 0 of either.",
+    "support": "GameCube only. Use a USA or European disc, revision 0. USA is English only. Europe includes English, German, French, Spanish and Italian.",
     "output": "data.twilight", "sd": "/3ds/zeldatp/", "hint": "Progress is saved · Output beside your disc image",
     "save": ["bin", "gci", "backup", "pending"],
     "logo": "art/zeldatp-logo.png", "art": "art/zeldatp-art.jpg"
@@ -24,19 +24,6 @@
     "output": "data.sm64ds", "sd": "/3ds/sm64ds/",
     "logo": "art/sm64ds-logo.webp", "art": "art/sm64ds-art.webp"
   },
-  "minish": {
-    "name": "The Minish Cap",
-    "system": "Game Boy Advance",
-    "input": "GBA ROM",
-    "extensions": [
-      "gba"
-    ],
-    "support": "USA or Europe · Verifies your ROM and makes an unchanged copy for your SD card.",
-    "output": "minish.gba",
-    "sd": "/3ds/The Minish Cap 3DS/",
-    "logo": "art/minish-logo.webp",
-    "art": "art/minish-art.webp"
-  },
   "windwaker": {
     "name": "The Wind Waker",
     "system": "GameCube",
@@ -45,7 +32,7 @@
       "iso",
       "rvz"
     ],
-    "support": "USA (GZLE01) or Europe (GZLP01) · Revision 0 · Use the matching regional build.",
+    "support": "GameCube only. Use a USA or European disc, revision 0. Use the matching USA or PAL build.",
     "output": "data.waker",
     "sd": "/3ds/WindWaker/",
     "logo": "art/windwaker-logo.webp",

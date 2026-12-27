@@ -29,18 +29,19 @@ Choose a game, drop in your own disc image or cartridge dump, and the app writes
 | Worms 3D | European GameCube disc, revision 0 (`GWMP8P`), ISO or RVZ | `assets.worms` | `/3ds/worms3ds/` |
 | Mario Kart 64 | Original USA ROM, Z64, N64 or V64 | `mk64.o2r` | `/3ds/MK64/`, alongside the required `mk64.z64` |
 | Super Mario 64 3DS | European Super Mario 64 DS ROM, ASMP revision 0 | `data.sm64ds` | `/3ds/sm64ds/` |
-| The Minish Cap | Unmodified USA or European Game Boy Advance ROM | `minish.gba` (verified copy) | `/3ds/The Minish Cap 3DS/` |
 | The Wind Waker | GameCube revision 0, USA (`GZLE01`) or Europe (`GZLP01`), ISO or RVZ | `data.waker` | `/3ds/WindWaker/` |
 
 Check your port's installation guide for the files its particular build needs.
 
-The Minish Cap already reads your original ROM. You can use any filename ending in `.gba`. The converter checks the ROM and makes an identical copy. If it already has the right name, the app just verifies it.
+**The Minish Cap needs no conversion.** Copy your original USA or European `.gba` ROM to `/3ds/The Minish Cap 3DS/`. Any filename works.
+
+**Twilight Princess and The Wind Waker support GameCube discs only.** Use revision 0 from the USA or Europe.
 
 The Wind Waker needs the build for the region of your disc. Allow 1.6 GB of free space for the output, plus 1.4 GiB for an RVZ. The converter does not include the port or the game.
 
 ### Memory and phones
 
-I recommend **Automatic**. The desktop app checks available RAM and limits parallel work. **Low RAM** processes one part at a time, **Balanced** uses up to four workers and **Fast** uses more CPU and memory when available. A message explains when the converter slows down.
+The app checks available RAM automatically. When memory is tight it processes fewer files in parallel and tells you why conversion may take longer.
 
 Browsers can report a rough memory estimate or none at all. The page starts with one worker on phones and tablets. Use a regular window, keep the tab in front, and save the result before leaving. Closing the tab stops the conversion. For large discs or a device that keeps closing the tab, use the desktop app.
 
@@ -89,7 +90,7 @@ npm test
 npm run build -- mac-arm64
 ```
 
-Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`. Supply the missing images in `ui/art/` before building. See `ports.json` for each logo and illustration. Each port also needs an icon named after its key with a `.webp` extension. The Minish Cap and The Wind Waker artwork is listed in the [site credits](https://github.com/EstebanPdN/estebanpdn.github.io/blob/main/docs/ASSET-CREDITS.md).
+Also available: `mac-intel`, `windows-x64` and `linux-x64`. Omit the target to build all four. Packages are written to `Build/`. The build uses the public v1.2 packages for the existing portable runtimes, cartridge engines and packaged artwork. It verifies those downloads and the platform-specific RVZ decoder against the hashes in `dependencies.json`. Supply the missing images in `ui/art/` before building. See `ports.json` for each logo and illustration. Each port also needs an icon named after its key with a `.webp` extension. The Wind Waker artwork is listed in the [site credits](https://github.com/EstebanPdN/estebanpdn.github.io/blob/main/docs/ASSET-CREDITS.md).
 
 RVZ conversion uses [nodtool v1.4.4](https://github.com/encounter/nod/releases/tag/v1.4.4). Its license notices are in `third_party/nodtool/` and in each desktop package. Credits for the cartridge engines are included with the bundled backends.
 

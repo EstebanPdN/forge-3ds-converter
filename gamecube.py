@@ -12,6 +12,19 @@ from disc_tools import identity, require
 DISC_IDS = {'zeldatp': (b'GZ2E01', b'GZ2P01'), 'worms': (b'GWMP8P',), 'windwaker': (b'GZLE01', b'GZLP01')}
 
 
+def automatic_budget(maximum):
+    # This module lives beside zeldatp in the app and beside engines in a checkout.
+    root = Path(__file__).resolve().parent
+    home = root if (root / 'zeldatp').is_dir() else root / 'engines'
+    tools = str(home / 'zeldatp/Tools/3ds')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from forge_limits import Budget
+    budget = Budget('automatic', os.cpu_count() or 1, maximum)
+    budget.look()
+    return budget
+
+
 @contextmanager
 def gamecube_iso(port, source, report):
     with source.open('rb') as disc:
@@ -38,11 +51,17 @@ def gamecube_iso(port, source, report):
             require(shutil.disk_usage(temp).free >= size, 'Insufficient free space for the temporary ISO.')
             iso = Path(temp) / 'disc.iso'
             report('Expanding RVZ to a temporary ISO', 0)
+            budget = automatic_budget(2)
+            if budget.short:
+                from disc_tools import emit
+                emit('memory', 'memory', message=budget.notice(), workers=budget.now)
             result = subprocess.run([helper, 'convert', source, iso], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                    env={**os.environ, 'RAYON_NUM_THREADS': '1' if os.getenv('FORGE_MEMORY') == 'low' else '2'})
+                                    env={**os.environ, 'RAYON_NUM_THREADS': str(budget.now)})
             require(result.returncode == 0 and iso.is_file() and iso.stat().st_size == size,
                     'RVZ conversion failed. Check the disc image and available temporary space.')
             require(identity(disc) == before and os.path.samestat(os.fstat(disc.fileno()), source.stat()),
                     'The input RVZ changed during conversion.')
+            if budget.short:
+                emit('memory', 'memory', message='')
             yield iso

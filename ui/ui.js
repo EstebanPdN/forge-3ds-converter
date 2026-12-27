@@ -27,15 +27,11 @@ function setZone(state) {
   for (const name of ['error', 'done']) el('zone').classList.toggle(name, state === name)
 }
 
-const memory = el('memory')
-const advice = {
-  automatic: 'Adjusts to available RAM. Low memory can slow conversion.',
-  low: 'One worker uses less RAM. Conversion will take longer.',
-  balanced: 'Up to four workers, leaving resources for other apps.',
-  fast: 'Uses more CPU and RAM when available.'
+function notice(message) {
+  el('advice').textContent = message || ''
+  el('advice').hidden = !message
 }
-const advise = () => { el('advice').textContent = advice[memory.value] }
-memory.onchange = advise
+
 function openPort(id) {
 
   if (busy) return
@@ -43,9 +39,7 @@ function openPort(id) {
   done = false
   preview(id)
   const port = ports[id]
-  el('settings').hidden = !['zeldatp','windwaker'].includes(id)
-  memory.disabled = false
-  advise()
+  notice()
   el('show-log').hidden = true
   el('format').textContent = port.input + ' TO 3DS GAME DATA'
   el('heading').textContent = 'Drop your ' + port.input + ' here'
@@ -123,7 +117,7 @@ el('stop').onclick = async () => {
 }
 el('show-log').onclick = () => api.reveal()
 el('save').onclick = () => api.save(selected)
-el('choose').onclick = () => { if (done) api.reveal(); else api.choose(selected, memory.value) }
+el('choose').onclick = () => { if (done) api.reveal(); else api.choose(selected) }
 
 // Drag-over glow: dragleave also fires between child elements, so leaving is confirmed after a short delay.
 let leaveTimer
@@ -140,7 +134,7 @@ for (const type of ['dragenter','dragover','dragleave','drop']) {
     if (type === 'drop') {
       clearTimeout(leaveTimer)
       el('zone').classList.remove('over')
-      api.drop(selected, event.dataTransfer.files.length === 1 ? event.dataTransfer.files[0] : null, memory.value)
+      api.drop(selected, event.dataTransfer.files.length === 1 ? event.dataTransfer.files[0] : null)
     }
   })
 }
@@ -148,7 +142,7 @@ for (const type of ['dragenter','dragover','dragleave','drop']) {
 api.onStatus(event => {
   if (!selected) return
   if ('memory' in event) {
-    el('advice').textContent = event.memory || advice[memory.value]
+    notice(event.memory)
     return
   }
   if (event.closing) { motion.text(el('note'), 'You can close this window when conversion finishes.'); return }
@@ -159,8 +153,7 @@ api.onStatus(event => {
   busy = !event.error && !event.done
   done = Boolean(event.done)
   document.body.classList.toggle('busy', busy)
-  memory.disabled = busy
-  if (!busy || started) advise()
+  if (!busy || started) notice()
   el('back').disabled = busy
   el('stop').hidden = !busy || !event.stoppable
   if (started) {

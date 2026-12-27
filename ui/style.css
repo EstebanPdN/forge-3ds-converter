@@ -110,11 +110,8 @@ main{height:calc(100vh - 216px)}
 .tile{grid-template-rows:76px 42px 17px;align-items:center}
 .tile b{font-size:14px}
 body[data-port=windwaker]{--accent:#81e6db;--tint:#155567}
-body[data-port=minish]{--accent:#c4ee9f;--tint:#314f40}
-body:is([data-port=windwaker],[data-port=minish]) #logo{max-height:112px;max-width:275px}
+body[data-port=windwaker] #logo{max-height:112px;max-width:275px}
 body[data-port=windwaker] #artwrap img{object-position:50% 52%}
-#settings{display:flex;gap:10px;align-items:center;min-height:40px;margin-bottom:12px;font-size:13px;font-weight:750}
-#memory{color:inherit;background:#303138;border:1px solid #74747a;border-radius:8px;padding:6px 10px;font:inherit}
-#memory:focus-visible{outline:2px solid var(--accent)}
-#memory:disabled{opacity:.85}
-#advice{color:var(--accent);font-size:12px;line-height:1.3}
+#direct-rom{font-size:12px;text-align:center;line-height:1.4;color:#c9cbd0;margin:16px 0 0}
+#direct-rom b{color:#fafafa}
+#advice{color:var(--accent);font-size:13px;font-weight:750;line-height:1.3;margin:0 0 12px}

@@ -63,8 +63,7 @@ function convertSave(id, source) {
   })
 }
 
-function convert(id, source, memory) {
-  if (!['automatic', 'balanced', 'low', 'fast'].includes(memory)) memory = 'automatic'
+function convert(id, source) {
   if (running || updating || !Object.hasOwn(ports, id)) return
   const port = ports[id]
   resultPath = undefined
@@ -81,7 +80,7 @@ function convert(id, source, memory) {
   const work = path.join(app.getPath('userData'), 'zeldatp')
   const log = path.join(work, 'conversion.log')
   const child = spawn(python, ['-IB', ...args, '--progress-json'],
-    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_MEMORY:memory, FORGE_WORK:work, FORGE_VERSION:version()}})
+    {windowsHide:true, stdio:['ignore','pipe','pipe'], env:{...process.env, FORGE_WORK:work, FORGE_VERSION:version()}})
   const awake = powerSaveBlocker.start('prevent-app-suspension')
   let failure = '', complete, hasLog = false
   child.stderr.on('data', data => { failure = (failure + data).slice(-512) })
@@ -132,13 +131,13 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('ports', () => ports)
   ipcMain.handle('version', version)
-  ipcMain.handle('choose', async (_, id, memory) => {
+  ipcMain.handle('choose', async (_, id) => {
     if (running || updating || !Object.hasOwn(ports, id)) return
     const port = ports[id]
     const choice = await dialog.showOpenDialog(window,{properties:['openFile'],
       title:'Choose ' + port.name + ' game data', buttonLabel:'Open',
       filters:[{name:port.system + ' game image',extensions:port.extensions}]})
-    if (!choice.canceled) convert(id, choice.filePaths[0], memory)
+    if (!choice.canceled) convert(id, choice.filePaths[0])
   })
   ipcMain.handle('save', async (_, id) => {
     if (running || updating || !Object.hasOwn(ports, id) || !ports[id].save) return
@@ -146,9 +145,9 @@ app.whenReady().then(() => {
       message:'native-card0.bin, in 3ds/DuskLight/saves on your SD card', filters:[{name:'Save data',extensions:ports[id].save}]})
     if (!choice.canceled) convertSave(id, choice.filePaths[0])
   })
-  ipcMain.on('drop', (_, id, file, memory) => {
+  ipcMain.on('drop', (_, id, file) => {
     if (Object.hasOwn(ports, id) && isSave(ports[id], file)) convertSave(id, file)
-    else convert(id, file, memory)
+    else convert(id, file)
   })
   ipcMain.handle('stop-conversion', () => {
     if (!running || !stopFile) return false

@@ -87,8 +87,8 @@ def build(target):
         shutil.copytree(SOURCE / 'third_party/nodtool', backend / 'nodtool-licenses')
         ui = work / 'app'
         run(SOURCE / 'node_modules/.bin/asar', 'extract', backend.parent / 'app.asar', ui)
-        shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True, ignore=shutil.ignore_patterns('.DS_Store'))
-        for old in (ui / 'ui/logo.png', *(ui / 'ui/art').glob('dusklight*')):
+        shutil.copytree(SOURCE / 'ui', ui / 'ui', dirs_exist_ok=True, ignore=shutil.ignore_patterns('.DS_Store', 'minish*.webp'))
+        for old in (ui / 'ui/logo.png', *(ui / 'ui/art').glob('dusklight*'), *(ui / 'ui/art').glob('minish*.webp')):
             old.unlink(missing_ok=True)
         for entry in ('package.json', 'main.cjs', 'preload.cjs', 'updater.cjs'):
             shutil.copy2(SOURCE / entry, ui)

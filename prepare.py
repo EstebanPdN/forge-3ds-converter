@@ -1,4 +1,4 @@
-"""Validate cartridge dumps and package supported Wind Waker discs locally."""
+"""Validate and package supported Wind Waker discs locally."""
 from pathlib import Path
 import hashlib
 import os
@@ -6,37 +6,12 @@ import re
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from disc_tools import disc_layout, exact, identity, publish, require
 
-MINISH = {'b4bd50e4131b027c334547b4524e2dbbd4227130': 'USA',
-          'cff199b36ff173fb6faf152653d1bccf87c26fb7': 'Europe'}
 WAKER = {b'GZLE01\0\0': '8d28bab68bb5078c38e43f29206f0bd01f7e7a67',
          b'GZLP01\0\0': '9395f87830261193a3872db4b69f580303f7c4d6'}
 WRONG = 'Choose the USA (GZLE01) or European (GZLP01) GameCube disc of The Wind Waker, revision 0.'
-
-
-def minish(source, output, report):
-    report('Verifying your Game Boy Advance ROM', 10)
-    with source.open('rb') as rom:
-        before = identity(rom)
-        require(before[2] == 16 << 20, 'Choose a 16 MiB USA or European ROM of The Minish Cap.')
-        digest = hashlib.file_digest(rom, 'sha1').hexdigest()
-        require(digest in MINISH, 'The Minish Cap needs an unmodified USA or European ROM.')
-        if output.exists() and source.samefile(output):
-            return MINISH[digest]
-        report('Checking the copy for your SD card', 60)
-        with tempfile.TemporaryDirectory(dir=output.parent) as folder:
-            staging = Path(folder) / output.name
-            rom.seek(0)
-            with staging.open('wb') as out:
-                shutil.copyfileobj(rom, out, 1 << 20)
-            with staging.open('rb') as copy:
-                require(hashlib.file_digest(copy, 'sha1').hexdigest() == digest and identity(rom) == before,
-                        'The ROM changed during conversion.')
-            publish(staging, output)
-    return MINISH[digest]
 
 
 def check_waker(disc, game, files, path):
@@ -70,11 +45,10 @@ def check_waker(disc, game, files, path):
 
 
 def windwaker(source, output, report):
-    sys.path.insert(0, str(Path(__file__).parent / 'zeldatp/Tools/3ds'))
-    from forge_limits import Budget
+    from gamecube import automatic_budget
     from disc_tools import emit
-    budget = Budget(os.environ.get('FORGE_MEMORY', 'automatic'), os.cpu_count() or 1, 8)
-    workers = budget.look()
+    budget = automatic_budget(8)
+    workers = budget.now
     if budget.notice():
         emit('memory', 'memory', message=budget.notice(), workers=workers)
     program = Path(__file__).with_name('wwconvert.exe' if os.name == 'nt' else 'wwconvert')
