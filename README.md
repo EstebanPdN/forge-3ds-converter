@@ -1,22 +1,34 @@
 <h1 align="center">Forge 3DS Converter</h1>
 
-<p align="center">Prepare your own game data for my Nintendo 3DS ports on Windows, macOS and Linux.</p>
+<p align="center">
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases"><img src="https://img.shields.io/github/v/release/EstebanPdN/forge-3ds-converter?include_prereleases&amp;sort=date&amp;display_name=tag&amp;label=release&amp;color=207451" alt="Newest release including prereleases" height="22"></a>
+  <a href="https://estebanpdn.github.io/forge-converter.html#download"><img src="https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Festebanpdn.github.io%2Fforge-converter.html&amp;query=%2F%2Fsection%5B%40id%3D%27download%27%5D%2F%2Fa%5Bcontains%28%40href%2C%27releases%2Flatest%2Fdownload%2F%27%29%5D%2F%2Fstrong&amp;label=platform&amp;color=466982" alt="Desktop packages" height="22"></a>
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases"><img src="https://img.shields.io/github/downloads/EstebanPdN/forge-3ds-converter/total?label=downloads&amp;color=29698A" alt="Downloads of all GitHub release assets, including checksums and QR codes" height="22"></a>
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/EstebanPdN/forge-3ds-converter/tests.yml?branch=main&amp;label=tests" alt="Status of tests" height="22"></a>
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter"><img src="https://img.shields.io/github/stars/EstebanPdN/forge-3ds-converter?style=flat&amp;color=a56c19&amp;label=stars" alt="GitHub stars" height="22"></a>
+</p>
 
 <p align="center">
-  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest">Download</a> ·
+  <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing Twilight Princess 3D, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
+</p>
+
+<p align="center">
+  <strong>Prepare your own game data for my Nintendo 3DS ports on Windows, macOS and Linux.</strong>
+</p>
+
+<p align="center">
+  <a href="#using-the-converter">Download</a> ·
   <a href="https://estebanpdn.github.io/forge-converter.html#online">Convert online</a> ·
   <a href="#supported-games">Supported games</a> ·
-  <a href="#using-the-converter">Installation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/EstebanPdN/forge-3ds-converter/issues">Bug reports</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest"><img src="https://img.shields.io/github/v/release/EstebanPdN/forge-3ds-converter" alt="Latest release"></a>
-</p>
-
-<p align="center">
-  <img src="docs/images/converter.webp" width="530" alt="Forge 3DS Converter game picker showing Twilight Princess 3D, Worms 3D, Mario Kart 64 and Super Mario 64 DS">
+  <a href="https://estebanpdn.github.io/"><img src="https://raw.githubusercontent.com/EstebanPdN/CitroGX/1954162cdf331aaa0b5793b4b95fcc43497b8c1d/docs/images/website.svg" alt="Website" width="142" height="46"></a>
+  <a href="https://estebanpdn.github.io/discord"><img src="https://raw.githubusercontent.com/EstebanPdN/CitroGX/1954162cdf331aaa0b5793b4b95fcc43497b8c1d/docs/images/discord-official.svg" alt="Join Discord" width="166" height="46"></a>
+  <a href="https://www.youtube.com/@EstebansForge"><img src="https://raw.githubusercontent.com/EstebanPdN/CitroGX/1954162cdf331aaa0b5793b4b95fcc43497b8c1d/docs/images/youtube.svg" alt="YouTube" width="142" height="46"></a>
+  <a href="https://www.patreon.com/c/EstebanPdN"><img src="https://raw.githubusercontent.com/EstebanPdN/CitroGX/1954162cdf331aaa0b5793b4b95fcc43497b8c1d/docs/images/patreon.svg" alt="Support on Patreon" width="216" height="46"></a>
 </p>
 
 Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. The app works offline. You can also [convert in your browser](https://estebanpdn.github.io/forge-converter.html#online). Your game stays on your device.
@@ -37,7 +49,7 @@ Check your port's installation guide for the files its particular build needs.
 
 **Twilight Princess and The Wind Waker support GameCube discs only.** Use revision 0 from the USA or Europe.
 
-The Wind Waker needs the build for the region of your disc. Allow 1.6 GB of free space for the output, plus 1.4 GiB for an RVZ. The converter does not include the port or the game.
+For The Wind Waker, use a build that supports your disc region. [Beta-02](https://github.com/EstebanPdN/wind-waker-3d/releases/tag/beta-02) supports both regions in one CIA. Allow 1.6 GB of free space for the output, plus 1.4 GiB for an RVZ. The converter does not include the port or the game.
 
 ### Memory and phones
 
@@ -58,6 +70,17 @@ Browsers can report a rough memory estimate or none at all. The page starts with
 Allow 5 GB of free space, plus 1.4 GiB for an RVZ. Version 2.4 adjusts the work to the memory available. Conversion can take longer on a busy computer. If memory runs low, close other applications before resuming. During model conversion, choose **Stop and resume later** to pause. Choose the same disc image to continue from the last verified steps. It works on Windows 10 (1903) or later, macOS 14 or later, on Apple silicon and Intel, and Linux with glibc 2.28 or later.
 
 ## Using the converter
+
+<p align="center">
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest/download/Forge-3DS-Converter-windows-x64.zip">Windows x64</a> ·
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest/download/Forge-3DS-Converter-mac-arm64.zip">Mac · Apple silicon</a> ·
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest/download/Forge-3DS-Converter-mac-intel.zip">Mac · Intel</a> ·
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest/download/Forge-3DS-Converter-linux-x64.tar.gz">Linux x64</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/EstebanPdN/forge-3ds-converter/releases/latest">Release notes and checksums</a>
+</p>
 
 1. Download and extract the whole archive for your computer. Mac builds are separate for Apple silicon and Intel. Windows and Linux builds are for x64.
 2. Open Forge 3DS Converter, select your game and drop the input file onto the window. The file picker works too.
