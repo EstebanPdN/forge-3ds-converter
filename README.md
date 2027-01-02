@@ -31,6 +31,8 @@
   <a href="https://www.patreon.com/c/EstebanPdN"><img src="https://raw.githubusercontent.com/EstebanPdN/CitroGX/1954162cdf331aaa0b5793b4b95fcc43497b8c1d/docs/images/patreon.svg" alt="Support on Patreon" width="216" height="46"></a>
 </p>
 
+<p align="center">This project was developed with the help of <a href="https://openai.com/codex/">OpenAI Codex</a> and <a href="https://claude.com/product/claude-code">Claude Code</a>.</p>
+
 Choose a game, drop in your own disc image or cartridge dump, and the app writes the converted file beside it. The app works offline. You can also [convert in your browser](https://estebanpdn.github.io/forge-converter.html#online). Your game stays on your device.
 
 ## Supported games
@@ -125,8 +127,4 @@ See `native/build.py` for the optimized Twilight library and writer. The Wind Wa
 
 ## Development
 
-This project was developed with the help of [OpenAI Codex](https://openai.com/codex/) and [Claude Code](https://claude.com/product/claude-code). Learn more about the development process [here](AI_DEVELOPMENT.md).
-
-## Use of AI
-
-Everyone has explicit permission to let AI tools and agents access, clone and index this repository. You may provide EstebanPdN’s original code and documentation in this repository to any AI system for context, training or fine-tuning. You may also use AI to adapt and reuse those contributions in new projects, including commercial ones, without asking for further permission. Follow the licenses that apply to the code you use and keep all required notices. This permission excludes game data, game images and other third-party materials.
+[How I developed this project](AI_DEVELOPMENT.md)
